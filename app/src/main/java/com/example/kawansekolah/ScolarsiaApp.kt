@@ -8,6 +8,11 @@ import com.example.kawansekolah.utils.NotificationHelper
 class ScolarsiaApp : Application() {
     override fun onCreate() {
         super.onCreate()
+
+        Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
+            Log.e("ScolarsiaApp", "Uncaught Exception caught in thread ${thread.name}: ${throwable.message}", throwable)
+        }
+
         val savedHost = DevHost.getSavedDynamicHost(this)
         Log.i("ScolarsiaNet", "🚀 ScolarsiaApp.onCreate() dipanggil. Host dibaca sinkron dari SharedPreferences: '$savedHost'")
         try {
@@ -15,6 +20,10 @@ class ScolarsiaApp : Application() {
         } catch (e: Exception) {
             Log.e("ScolarsiaNet", "❌ Gagal mengonfigurasi Firebase Emulator pada Application.onCreate(): ${e.message}", e)
         }
-        NotificationHelper.createNotificationChannel(this)
+        try {
+            NotificationHelper.createNotificationChannel(this)
+        } catch (e: Exception) {
+            Log.e("ScolarsiaApp", "Gagal membuat NotificationChannel: ${e.message}")
+        }
     }
 }

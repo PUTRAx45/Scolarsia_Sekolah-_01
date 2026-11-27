@@ -1,10 +1,12 @@
 package com.example.kawansekolah.ui.guru
 
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.kawansekolah.data.model.TeacherProfile
 import com.example.kawansekolah.data.repository.AcademicRepository
 import com.example.kawansekolah.data.repository.AuthRepository
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -22,9 +24,14 @@ class TeacherProfileViewModel : ViewModel() {
     private val _uiState = MutableStateFlow<ProfileUiState>(ProfileUiState.Loading)
     val uiState: StateFlow<ProfileUiState> get() = _uiState
 
+    private val errorHandler = CoroutineExceptionHandler { _, throwable ->
+        Log.e("TeacherProfileViewModel", "Unhandled exception in coroutine: ${throwable.message}", throwable)
+        _uiState.value = ProfileUiState.Error(throwable.message ?: "Gagal memuat profil")
+    }
+
     fun loadProfile() {
         val uid = AuthRepository.getCurrentUserUid() ?: return
-        viewModelScope.launch {
+        viewModelScope.launch(errorHandler) {
             _uiState.value = ProfileUiState.Loading
             try {
                 val profile = AcademicRepository.getTeacherProfile(uid)
@@ -41,7 +48,7 @@ class TeacherProfileViewModel : ViewModel() {
             return
         }
 
-        viewModelScope.launch {
+        viewModelScope.launch(errorHandler) {
             _uiState.value = ProfileUiState.Saving
             try {
                 val profile = TeacherProfile(

@@ -1,13 +1,13 @@
 package com.example.kawansekolah.ui.login
 
 import android.content.Context
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.kawansekolah.data.model.User
 import com.example.kawansekolah.data.model.UserRole
 import com.example.kawansekolah.data.repository.AuthRepository
-import com.google.firebase.Firebase
-import com.google.firebase.auth.auth
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -24,13 +24,18 @@ class AuthViewModel : ViewModel() {
     private val _uiState = MutableStateFlow<AuthUiState>(AuthUiState.Idle)
     val uiState: StateFlow<AuthUiState> get() = _uiState
 
+    private val errorHandler = CoroutineExceptionHandler { _, throwable ->
+        Log.e("AuthViewModel", "Unhandled exception in coroutine: ${throwable.message}", throwable)
+        _uiState.value = AuthUiState.Error(throwable.message ?: "Terjadi kendala koneksi atau server.")
+    }
+
     fun login(
         identifier: String,
         pass: String,
         expectedRole: UserRole = UserRole.SISWA,
         context: Context? = null
     ) {
-        viewModelScope.launch {
+        viewModelScope.launch(errorHandler) {
             _uiState.value = AuthUiState.Loading
             try {
                 val user = AuthRepository.loginWithEmailOrNis(identifier, pass, expectedRole, context)
@@ -52,7 +57,7 @@ class AuthViewModel : ViewModel() {
         onSuccess: (User) -> Unit,
         onError: (String) -> Unit
     ) {
-        viewModelScope.launch {
+        viewModelScope.launch(errorHandler) {
             try {
                 val student = AuthRepository.createStudentAccount(context, name, nis, pass, schoolLevel, grade, className)
                 onSuccess(student)
@@ -71,7 +76,7 @@ class AuthViewModel : ViewModel() {
         onSuccess: (User) -> Unit,
         onError: (String) -> Unit
     ) {
-        viewModelScope.launch {
+        viewModelScope.launch(errorHandler) {
             try {
                 val parent = AuthRepository.createParentAccount(context, name, email, pass, linkedStudentIds)
                 onSuccess(parent)
