@@ -8,8 +8,8 @@ const axios = require('axios');
 const { detectGreeting } = require('./greeting');
 const { checkModeration } = require('./moderation');
 const { seedData, clearDummyData } = require('./seed-manager');
+const { initDbSchema, syncUserToPostgres, syncAllFirestoreToPostgres } = require('./postgres-sync');
 
-// Penanganan Uncaught Exception & Unhandled Rejection
 process.on('uncaughtException', (err) => {
   console.error('❌ CRITICAL: Uncaught Exception:', err.message);
   process.exit(1);
@@ -20,7 +20,6 @@ process.on('unhandledRejection', (reason, promise) => {
   process.exit(1);
 });
 
-// 1. Ensure Emulator Default Env Vars for Non-Production
 if (process.env.NODE_ENV !== 'production') {
   process.env.FIREBASE_AUTH_EMULATOR_HOST = process.env.FIREBASE_AUTH_EMULATOR_HOST || '127.0.0.1:9099';
   process.env.FIRESTORE_EMULATOR_HOST = process.env.FIRESTORE_EMULATOR_HOST || '127.0.0.1:8081';
@@ -30,7 +29,6 @@ if (process.env.NODE_ENV !== 'production') {
 const isEmulatorMode = Boolean(process.env.FIREBASE_AUTH_EMULATOR_HOST || process.env.FIRESTORE_EMULATOR_HOST);
 const projectId = process.env.GCLOUD_PROJECT || 'demo-kawansekolah';
 
-// Reject start if demo project ID is used without emulator active
 if (projectId.startsWith('demo-') && !isEmulatorMode) {
   console.error(`\n❌ ERROR KRITIS: Project ID '${projectId}' adalah ID emulator lokal.`);
   console.error(`❌ Tidak dapat dijalankan pada mode Firebase Cloud Produksi tanpa emulator active!\n`);
@@ -68,13 +66,11 @@ if (!admin.apps.length) {
 
 const app = express();
 
-// Set Trust Proxy untuk hosting reverse proxy
 app.set('trust proxy', 1);
 
 app.use(cors());
 app.use(express.json({ limit: '1mb' }));
 
-// Warm-up Firebase Admin untuk mempercepat verifikasi token pertama
 async function warmUpFirebaseAdmin() {
   const start = Date.now();
   try {
@@ -87,7 +83,6 @@ async function warmUpFirebaseAdmin() {
   }
 }
 
-// Rate Limiter
 const limiter = rateLimit({
   windowMs: 1 * 60 * 1000,
   max: 30,
@@ -97,7 +92,6 @@ const limiter = rateLimit({
 
 app.use('/api/', limiter);
 
-// Warm-up Ollama Model
 async function warmUpOllama() {
   const isOllama = (process.env.AI_PROVIDER || 'ollama').toLowerCase().trim() === 'ollama';
   const shouldWarmup = process.env.WARMUP_OLLAMA !== '0';
@@ -126,8 +120,6 @@ async function warmUpOllama() {
 }
 warmUpOllama();
 
-
-// Middleware Admin Verification
 async function verifyAdminToken(req, res, next) {
   const authHeader = req.headers.authorization || '';
   if (!authHeader.startsWith('Bearer ')) {
@@ -138,7 +130,6 @@ async function verifyAdminToken(req, res, next) {
   try {
     const decodedToken = await admin.auth().verifyIdToken(idToken);
 
-    // Check if the user is an admin by custom claims or role
     const isSuperAdmin = decodedToken.isSuperAdmin === true;
     const hasAdminRole = decodedToken.roles && decodedToken.roles.includes('ADMIN');
 
@@ -153,7 +144,6 @@ async function verifyAdminToken(req, res, next) {
   }
 }
 
-// Middleware General Auth Verification
 async function verifyAuthToken(req, res, next) {
   const authHeader = req.headers.authorization || '';
   if (!authHeader.startsWith('Bearer ')) {
@@ -178,7 +168,6 @@ async function verifyAuthToken(req, res, next) {
   }
 }
 
-// Helper untuk memeriksa apakah API Key belum diisi atau masih placeholder
 function isKeyPlaceholder(apiKey) {
   if (!apiKey) return true;
   const keyStr = apiKey.trim().toLowerCase();
@@ -191,7 +180,6 @@ function isKeyPlaceholder(apiKey) {
   );
 }
 
-// Pengecekan riil kunci OpenRouter pada startup
 async function validateOpenRouterKey() {
   const apiKey = (process.env.OPENROUTER_API_KEY || process.env.AI_API_KEY || '').trim();
   if (isKeyPlaceholder(apiKey)) {
@@ -216,7 +204,6 @@ async function validateOpenRouterKey() {
   }
 }
 
-// Lightweight check for AI provider reachability (2s timeout, no token consumption)
 async function checkAiReachable() {
   const provider = (process.env.AI_PROVIDER || 'ollama').toLowerCase().trim();
   if (provider === 'ollama') {
@@ -235,7 +222,6 @@ async function checkAiReachable() {
   }
 }
 
-// Unified Call AI Provider (Ollama Primary with OpenRouter Fallback)
 async function callAiProvider(messages, temperature = 0.3, maxTokens = 300, responseFormat = null) {
   const provider = (process.env.AI_PROVIDER || 'ollama').toLowerCase().trim();
   const timeoutMs = Number(process.env.AI_TIMEOUT_MS) || 90000;
@@ -293,7 +279,6 @@ async function callAiProvider(messages, temperature = 0.3, maxTokens = 300, resp
   }
 }
 
-// Helper Call OpenRouter API / Hermes Agent
 async function callOpenRouter(messages, temperature = 0.4, maxTokens = 500, responseFormat = null) {
   const apiKey = (process.env.OPENROUTER_API_KEY || process.env.AI_API_KEY || '').trim();
   const model = (process.env.OPENROUTER_MODEL || process.env.AI_MODEL || 'openai/gpt-4o-mini').trim();
@@ -309,28 +294,25 @@ async function callOpenRouter(messages, temperature = 0.4, maxTokens = 500, resp
     temperature: temperature,
     max_tokens: maxTokens
   };
-
-  if (responseFormat) {
-    payload.response_format = responseFormat;
-  }
-
-  const config = {
-    headers: {
-      'Authorization': `Bearer ${apiKey}`,
-      'Content-Type': 'application/json',
-      'HTTP-Referer': 'https://scolarsia.id',
-      'X-Title': 'Scolarsia AI Analytics'
-    },
-    timeout: 30000
-  };
+  if (responseFormat) payload.response_format = responseFormat;
 
   const startTime = Date.now();
-
   try {
+    console.log(`[OpenRouter/Hermes] Memanggil API OpenRouter (${model})...`);
+    const config = {
+      headers: {
+        'Authorization': `Bearer ${apiKey}`,
+        'HTTP-Referer': 'https://scolarsia.sch.id',
+        'X-Title': 'Scolarsia AI Analytics',
+        'Content-Type': 'application/json'
+      },
+      timeout: Number(process.env.AI_TIMEOUT_MS) || 90000
+    };
+
     const response = await axios.post(baseUrl, payload, config);
     const duration = Date.now() - startTime;
     console.log(`[OpenRouter/Hermes] Panggilan sukses (${duration}ms) - Model: ${model}`);
-    return { data: response.data, duration };
+    return { data: response.data, duration, provider: 'openrouter' };
   } catch (error) {
     const status = error.response?.status;
     const duration = Date.now() - startTime;
@@ -347,7 +329,6 @@ async function callOpenRouter(messages, temperature = 0.4, maxTokens = 500, resp
   }
 }
 
-// Handler AI Analytics (CHAT & AUTO_INSIGHT)
 const handleAiRequest = async (req, res) => {
   const reqStartTime = Date.now();
   const requesterUid = req.user?.uid || 'siswa_01';
@@ -355,7 +336,6 @@ const handleAiRequest = async (req, res) => {
   try {
     const { question, subject = 'Matematika' } = req.body;
 
-    // 1. Check Greeting Detection First
     if (question) {
       const greetingReply = detectGreeting(question);
       if (greetingReply && greetingReply.type && !greetingReply.hasContent) {
@@ -370,7 +350,6 @@ const handleAiRequest = async (req, res) => {
         });
       }
 
-      // 2. Check Moderation Filter (Profanity, Off-topic, Privacy violation)
       const moderationResult = checkModeration(question);
       if (moderationResult && moderationResult.flagged) {
         return res.json({
@@ -378,28 +357,22 @@ const handleAiRequest = async (req, res) => {
           modelCalled: false,
           message: 'Pertanyaan memerlukan moderasi',
           data: {
-            answer: moderationResult.reason || 'Maaf, mari tetap fokus membahas materi pelajaran, nilai, dan strategi belajar Anda.',
-            aiRecommendation: moderationResult.reason || 'Mari tetap fokus membahas materi pelajaran dan strategi belajar.'
+            answer: moderationResult.reason || 'Pertanyaan tidak sesuai pedoman tata krama.',
+            aiRecommendation: moderationResult.reason || 'Pertanyaan tidak sesuai pedoman tata krama.'
           }
         });
       }
     }
 
-    // 3. Fetch User Profile & Role from Firestore directly
     let userDoc = null;
     try {
-      const pDoc = await admin.firestore().collection('pengguna').doc(requesterUid).get();
-      if (pDoc.exists) userDoc = pDoc.data();
-      else {
-        const uDoc = await admin.firestore().collection('users').doc(requesterUid).get();
-        if (uDoc.exists) userDoc = uDoc.data();
-      }
+      const uSnap = await admin.firestore().collection('pengguna').doc(requesterUid).get();
+      if (uSnap.exists) userDoc = uSnap.data();
     } catch (_) {}
 
-    const userRole = (userDoc?.role || 'siswa').toLowerCase();
+    const userRole = (userDoc?.role || req.user?.role || 'SISWA').toLowerCase();
     const studentName = userDoc?.namaLengkap || userDoc?.nama || 'Siswa';
 
-    // 4. Access Rights Enforcement & Data Fetching from Firestore
     let targetStudentId = requesterUid;
     if (userRole === 'orang_tua' || userRole === 'parent') {
       const studentIds = userDoc?.studentIds || (userDoc?.studentId ? [userDoc.studentId] : []);
@@ -408,10 +381,9 @@ const handleAiRequest = async (req, res) => {
       }
     }
 
-    // Fetch Grades from Firestore (nilai or grades collection)
     let gradesSnapshot = null;
     try {
-      if (userRole === 'guru' || userRole === 'teacher') {
+      if (userRole === 'guru' || userRole === 'teacher' || userRole === 'admin') {
         gradesSnapshot = await admin.firestore().collection('nilai').limit(10).get();
       } else {
         gradesSnapshot = await admin.firestore().collection('nilai').where('siswaUid', '==', targetStudentId).get();
@@ -421,7 +393,6 @@ const handleAiRequest = async (req, res) => {
       }
     } catch (_) {}
 
-    // 5. Check Grade Data Availability Requirement:
     if (!gradesSnapshot || gradesSnapshot.empty) {
       return res.json({
         status: 'success',
@@ -434,7 +405,6 @@ const handleAiRequest = async (req, res) => {
       });
     }
 
-    // Extract grades for system prompt
     const gradesList = gradesSnapshot.docs.map(d => d.data());
     const validScores = gradesList.map(g => Number(g.nilaiAkhir || g.score || g.tugas || 0)).filter(s => s > 0);
 
@@ -452,7 +422,6 @@ const handleAiRequest = async (req, res) => {
 
     const avgScore = Math.round(validScores.reduce((a, b) => a + b, 0) / validScores.length);
 
-    // Call Ollama / OpenRouter AI provider
     const systemPrompt = `
 Kamu adalah Asisten AI Analytics Konsultan Pembelajaran Scolarsia.
 Siswa: ${studentName} (${userRole.toUpperCase()})
@@ -510,7 +479,6 @@ app.post('/api/v1/ai-analytics/insight', verifyAuthToken, handleAiRequest);
 app.post('/ai/chat', verifyAuthToken, (req, res) => { req.body.mode = 'CHAT'; return handleAiRequest(req, res); });
 app.post('/ai/insight', verifyAuthToken, (req, res) => { req.body.mode = 'AUTO_INSIGHT'; return handleAiRequest(req, res); });
 
-// Endpoints Admin (POST, PUT, RESET-PASSWORD, DELETE /admin/users)
 app.post('/admin/users', verifyAdminToken, async (req, res) => {
   try {
     const { name, email, pass, role, schoolLevel, grade, className, studentIds } = req.body;
@@ -538,13 +506,11 @@ app.post('/admin/users', verifyAdminToken, async (req, res) => {
     const normRole = (role || 'siswa').toLowerCase();
     const upperRole = normRole.toUpperCase();
 
-    // Validate roles for new users
     let rolesArray = [upperRole];
     if (upperRole === 'GURU' || upperRole === 'WALI_KELAS') {
-        rolesArray = ['GURU', 'WALI_KELAS']; // By default, let's just give them both since the app allows it.
+        rolesArray = ['GURU', 'WALI_KELAS'];
     }
 
-    // Safety check - never create super admin via this endpoint
     if (upperRole === 'ADMIN') {
         return res.status(403).json({ status: 'error', message: 'Pembuatan akun Super Admin tidak diizinkan melalui endpoint ini.' });
     }
@@ -574,6 +540,8 @@ app.post('/admin/users', verifyAdminToken, async (req, res) => {
     await admin.firestore().collection('pengguna').doc(uid).set(userDocData, { merge: true });
     await admin.firestore().collection('users').doc(uid).set(userDocData, { merge: true });
 
+    syncUserToPostgres({ ...userDocData, pass: pass }).catch(() => {});
+
     return res.json({
       status: 'success',
       message: `✅ Akun ${role || 'pengguna'} '${name}' berhasil dibuat!`,
@@ -598,6 +566,8 @@ app.put('/admin/users/:uid', verifyAdminToken, async (req, res) => {
     await admin.firestore().collection('pengguna').doc(uid).set(updateData, { merge: true });
     await admin.firestore().collection('users').doc(uid).set(updateData, { merge: true });
 
+    syncUserToPostgres({ uid, ...updateData }).catch(() => {});
+
     return res.json({
       status: 'success',
       message: `✅ Akun ${uid} berhasil diperbarui!`
@@ -617,6 +587,8 @@ app.post('/admin/users/:uid/reset-password', verifyAdminToken, async (req, res) 
 
     await admin.firestore().collection('pengguna').doc(uid).set({ wajibGantiSandi: true }, { merge: true });
     await admin.firestore().collection('users').doc(uid).set({ wajibGantiSandi: true }, { merge: true });
+
+    syncUserToPostgres({ uid, pass: passToSet }).catch(() => {});
 
     return res.json({
       status: 'success',
@@ -647,7 +619,19 @@ app.delete('/admin/users/:uid', verifyAdminToken, async (req, res) => {
   }
 });
 
-// Endpoints Dev Seed (Active ONLY if NODE_ENV !== 'production')
+app.post('/admin/sync-postgres', verifyAdminToken, async (req, res) => {
+  try {
+    const result = await syncAllFirestoreToPostgres(admin.firestore());
+    return res.json({
+      status: 'success',
+      message: '✅ Sinkronisasi/pencadangan penuh ke PostgreSQL berhasil dieksekusi!',
+      data: result
+    });
+  } catch (e) {
+    return res.status(500).json({ status: 'error', message: e.message });
+  }
+});
+
 app.post('/dev/seed', async (req, res) => {
   if (process.env.NODE_ENV === 'production') {
     return res.status(403).json({ status: 'error', message: 'Endpoint /dev/seed tidak tersedia di mode produksi.' });
@@ -679,7 +663,6 @@ app.post('/dev/seed-clear', async (req, res) => {
   }
 });
 
-// 4. Endpoint Lightweight GET /health (Ultra-fast response for connection tests)
 app.get('/health', async (req, res) => {
   const pkg = require('./package.json');
   const aiReachable = await checkAiReachable();
@@ -693,7 +676,6 @@ app.get('/health', async (req, res) => {
   });
 });
 
-// Detailed Health Check: GET /health/detail (2s timeout per emulator SDK check)
 app.get('/health/detail', async (req, res) => {
   const checkAuthPromise = Promise.race([
     admin.auth().listUsers(1).then(() => 'OK').catch(e => `ERROR: ${e.message}`),
@@ -744,6 +726,7 @@ const PORT = process.env.PORT || 3000;
 const server = app.listen(PORT, "0.0.0.0", async () => {
   const warmUpStatus = await warmUpFirebaseAdmin();
   const openRouterStatus = await validateOpenRouterKey();
+  initDbSchema().catch(() => {});
 
   console.log(`======================================================`);
   console.log(`🚀 Aplikasi: Scolarsia AI Analytics Backend`);
