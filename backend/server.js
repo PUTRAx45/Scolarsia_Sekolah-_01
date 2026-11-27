@@ -399,8 +399,9 @@ const handleAiRequest = async (req, res) => {
         modelCalled: false,
         message: 'Belum ada data nilai yang cukup untuk analisis AI',
         data: {
-          answer: 'Belum ada data nilai yang cukup untuk analisis AI',
-          aiRecommendation: 'Belum ada data nilai yang cukup untuk analisis AI'
+          answer: `Halo ${studentName}! Saya Asisten AI Scolarsia. Belum ada data nilai terdaftar untuk ${subject}. Masukkan/unggah nilai terlebih dahulu untuk analisis berbobot.`,
+          aiRecommendation: `Belum ada data nilai terdaftar untuk ${subject}. Silakan input nilai sub-materi terlebih dahulu.`,
+          averageScore: 0
         }
       });
     }
@@ -414,8 +415,9 @@ const handleAiRequest = async (req, res) => {
         modelCalled: false,
         message: 'Belum ada data nilai yang cukup untuk analisis AI',
         data: {
-          answer: 'Belum ada data nilai yang cukup untuk analisis AI',
-          aiRecommendation: 'Belum ada data nilai yang cukup untuk analisis AI'
+          answer: `Halo ${studentName}! Saya Asisten AI Scolarsia. Belum ada data nilai terdaftar untuk ${subject}. Masukkan/unggah nilai terlebih dahulu untuk analisis berbobot.`,
+          aiRecommendation: `Belum ada data nilai terdaftar untuk ${subject}. Silakan input nilai sub-materi terlebih dahulu.`,
+          averageScore: 0
         }
       });
     }
@@ -474,6 +476,36 @@ Jawaban Bahasa Indonesia, maksimal 3 kalimat, hanya berdasarkan data nilai yang 
     });
   }
 };
+
+app.get('/api/ai/health', async (req, res) => {
+  const provider = (process.env.AI_PROVIDER || 'ollama').toLowerCase().trim();
+  const fallback = (process.env.AI_FALLBACK || 'openrouter').toLowerCase().trim();
+  const openRouterKey = (process.env.OPENROUTER_API_KEY || process.env.AI_API_KEY || '').trim();
+  const isOpenRouterValid = !isKeyPlaceholder(openRouterKey);
+
+  let ollamaStatus = 'UNKNOWN';
+  if (provider === 'ollama') {
+    const baseUrl = (process.env.OLLAMA_BASE_URL || 'http://127.0.0.1:11434/v1/chat/completions').trim();
+    const rootUrl = baseUrl.substring(0, baseUrl.indexOf('/v1'));
+    try {
+      const pingRes = await axios.get(rootUrl + '/api/tags', { timeout: 2000 });
+      ollamaStatus = pingRes.status === 200 ? 'UP' : `HTTP ${pingRes.status}`;
+    } catch (e) {
+      ollamaStatus = `OFFLINE (${e.message})`;
+    }
+  }
+
+  const isHealthy = ollamaStatus === 'UP' || isOpenRouterValid;
+
+  return res.json({
+    status: isHealthy ? 'UP' : 'DEGRADED',
+    aiProvider: provider,
+    aiFallback: fallback,
+    ollamaStatus: ollamaStatus,
+    openRouterConfigured: isOpenRouterValid,
+    timestamp: new Date().toISOString()
+  });
+});
 
 app.post('/api/v1/ai-analytics/insight', verifyAuthToken, handleAiRequest);
 app.post('/ai/chat', verifyAuthToken, (req, res) => { req.body.mode = 'CHAT'; return handleAiRequest(req, res); });
