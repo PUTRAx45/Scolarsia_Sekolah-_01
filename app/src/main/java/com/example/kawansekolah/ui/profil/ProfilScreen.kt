@@ -19,9 +19,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.kawansekolah.data.model.TeacherProfile
+import com.example.kawansekolah.data.model.User
+import com.example.kawansekolah.data.repository.AcademicRepository
+import com.example.kawansekolah.data.repository.AuthRepository
 import com.example.kawansekolah.ui.components.ScolarsiaAvatar
 import com.example.kawansekolah.ui.components.StatusBadge
 import com.example.kawansekolah.ui.components.StatusBadgeType
+import com.google.firebase.Firebase
+import com.google.firebase.auth.auth
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -31,8 +37,6 @@ fun ProfilScreen(
     userEmail: String = "user@scolarsia.sch.id",
     isViewAsMode: Boolean = false,
     viewAsRoleName: String = "",
-    showRoleSwitch: Boolean = false,
-    onBeralihPeran: () -> Unit = {},
     onBackToAdminClick: () -> Unit = {},
     onLogoutClick: () -> Unit = {},
     onUbahKataSandiClick: () -> Unit = {},
@@ -41,12 +45,41 @@ fun ProfilScreen(
 ) {
     var showLogoutDialog by remember { mutableStateOf(false) }
 
+    var userSession by remember { mutableStateOf<User?>(null) }
+    var teacherProfile by remember { mutableStateOf<TeacherProfile?>(null) }
+
+    LaunchedEffect(Unit) {
+        val uid = AuthRepository.getCurrentUserUid() ?: Firebase.auth.currentUser?.uid
+        if (uid != null) {
+            userSession = AuthRepository.getUserProfile(uid)
+            teacherProfile = AcademicRepository.getTeacherProfile(uid)
+        }
+    }
+
     val roleLabel = when (userRole.uppercase()) {
-        "GURU", "TEACHER", "GURU_MAPEL" -> "Guru mapel • Matematika, IPA"
-        "WALI_KELAS", "HOMEROOM_TEACHER" -> "Guru mapel • Wali kelas IX A"
-        "ORANG_TUA", "PARENT" -> "Orang tua / wali • Scolarsia"
+        "GURU", "TEACHER", "GURU_MAPEL" -> "Guru Mata Pelajaran"
+        "WALI_KELAS", "HOMEROOM_TEACHER" -> "Guru & Wali Kelas"
+        "ORANG_TUA", "PARENT" -> "Orang Tua / Wali Siswa"
         "ADMIN" -> "Administrator Sekolah"
-        else -> "Siswa • Kelas IX A"
+        else -> "Siswa"
+    }
+
+    val levelAndClass = remember(teacherProfile, userSession) {
+        val lvl = teacherProfile?.schoolLevel?.ifBlank { userSession?.schoolLevel } ?: userSession?.schoolLevel.orEmpty()
+        val classes = teacherProfile?.classesTaught?.filter { it != "-" && it.isNotBlank() } ?: emptyList()
+        val clsStr = if (classes.isNotEmpty()) classes.joinToString(", ") else userSession?.className.orEmpty()
+
+        when {
+            lvl.isNotBlank() && clsStr.isNotBlank() -> "$lvl • Kelas $clsStr"
+            lvl.isNotBlank() -> lvl
+            clsStr.isNotBlank() -> "Kelas $clsStr"
+            else -> "-"
+        }
+    }
+
+    val subjectsDisplay = remember(teacherProfile) {
+        val classes = teacherProfile?.classesTaught?.filter { it != "-" && it.isNotBlank() } ?: emptyList()
+        if (classes.isNotEmpty()) classes.joinToString(", ") else "-"
     }
 
     Column(
@@ -144,50 +177,6 @@ fun ProfilScreen(
                 }
             }
 
-            if (showRoleSwitch) {
-                Text(
-                    text = "Peralihan peran",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onBeralihPeran() }
-                            .padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = if (userRole.equals("GURU", ignoreCase = true)) Icons.Default.SupervisedUserCircle else Icons.Default.CoPresent,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(24.dp)
-                            )
-                            Spacer(modifier = Modifier.width(16.dp))
-                            Text(
-                                text = if (userRole.equals("GURU", ignoreCase = true)) "Beralih ke Wali Kelas" else "Beralih ke Guru",
-                                style = MaterialTheme.typography.bodyLarge,
-                                fontWeight = FontWeight.Medium
-                            )
-                        }
-                        Icon(
-                            imageVector = Icons.Default.ChevronRight,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-            }
-
             Text(
                 text = "Informasi akademik",
                 style = MaterialTheme.typography.labelLarge,
@@ -215,7 +204,7 @@ fun ProfilScreen(
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                text = "SMP • IX A, IX B",
+                                text = levelAndClass,
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -234,12 +223,12 @@ fun ProfilScreen(
                         Spacer(modifier = Modifier.width(12.dp))
                         Column {
                             Text(
-                                text = "Mata pelajaran",
+                                text = "Mata pelajaran & penugasan",
                                 style = MaterialTheme.typography.bodyLarge,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                text = "Matematika • IPA",
+                                text = subjectsDisplay,
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -435,7 +424,7 @@ private fun ProfileMenuRow(
             imageVector = Icons.Default.ChevronRight,
             contentDescription = null,
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(20.dp)
+            modifier = Modifier.size(18.dp)
         )
     }
 }

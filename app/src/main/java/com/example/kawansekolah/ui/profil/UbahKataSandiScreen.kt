@@ -19,21 +19,34 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.kawansekolah.demo.DemoAccounts
+import com.google.firebase.Firebase
+import com.google.firebase.auth.auth
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.tasks.await
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun UbahKataSandiScreen(
     onBackClick: () -> Unit
 ) {
-    var oldPass by remember { mutableStateOf("12345678") }
-    var newPass by remember { mutableStateOf("12345678") }
-    var confirmPass by remember { mutableStateOf("12345678") }
+    val coroutineScope = rememberCoroutineScope()
+
+    var oldPass by remember { mutableStateOf("") }
+    var newPass by remember { mutableStateOf("") }
+    var confirmPass by remember { mutableStateOf("") }
 
     var isOldVisible by remember { mutableStateOf(false) }
     var isNewVisible by remember { mutableStateOf(false) }
     var isConfirmVisible by remember { mutableStateOf(false) }
 
     var isSuccess by remember { mutableStateOf(false) }
+    var errorMessage by remember { mutableStateOf("") }
+    var isLoading by remember { mutableStateOf(false) }
+
+    val currentAuthUser = Firebase.auth.currentUser
+    val currentEmail = currentAuthUser?.email ?: ""
+    val demoInfo = remember(currentEmail) { DemoAccounts.getDemoAccountInfo(currentEmail) }
 
     Column(
         modifier = Modifier
@@ -64,7 +77,11 @@ fun UbahKataSandiScreen(
         ) {
             OutlinedTextField(
                 value = oldPass,
-                onValueChange = { oldPass = it },
+                onValueChange = {
+                    oldPass = it
+                    errorMessage = ""
+                    isSuccess = false
+                },
                 label = { Text("Kata sandi saat ini") },
                 trailingIcon = {
                     IconButton(onClick = { isOldVisible = !isOldVisible }) {
@@ -82,7 +99,11 @@ fun UbahKataSandiScreen(
 
             OutlinedTextField(
                 value = newPass,
-                onValueChange = { newPass = it },
+                onValueChange = {
+                    newPass = it
+                    errorMessage = ""
+                    isSuccess = false
+                },
                 label = { Text("Kata sandi baru") },
                 trailingIcon = {
                     IconButton(onClick = { isNewVisible = !isNewVisible }) {
@@ -100,7 +121,11 @@ fun UbahKataSandiScreen(
 
             OutlinedTextField(
                 value = confirmPass,
-                onValueChange = { confirmPass = it },
+                onValueChange = {
+                    confirmPass = it
+                    errorMessage = ""
+                    isSuccess = false
+                },
                 label = { Text("Ulangi kata sandi baru") },
                 trailingIcon = {
                     IconButton(onClick = { isConfirmVisible = !isConfirmVisible }) {
@@ -122,6 +147,23 @@ fun UbahKataSandiScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
 
+            if (errorMessage.isNotBlank()) {
+                Spacer(modifier = Modifier.height(12.dp))
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.errorContainer,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = errorMessage,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                        modifier = Modifier.padding(12.dp)
+                    )
+                }
+            }
+
             if (isSuccess) {
                 Spacer(modifier = Modifier.height(12.dp))
                 Surface(
@@ -141,14 +183,66 @@ fun UbahKataSandiScreen(
         }
 
         Button(
-            onClick = { isSuccess = true },
+            onClick = {
+                errorMessage = ""
+                isSuccess = false
+
+                if (oldPass.isBlank()) {
+                    errorMessage = "Kata sandi saat ini tidak boleh kosong."
+                    return@Button
+                }
+
+                if (demoInfo != null && oldPass != demoInfo.password) {
+                    errorMessage = "Kata sandi saat ini tidak sesuai."
+                    return@Button
+                }
+
+                if (newPass.length < 8) {
+                    errorMessage = "Kata sandi baru minimal 8 karakter."
+                    return@Button
+                }
+
+                if (newPass != confirmPass) {
+                    errorMessage = "Konfirmasi kata sandi baru tidak cocok."
+                    return@Button
+                }
+
+                isLoading = true
+                coroutineScope.launch {
+                    try {
+                        if (currentAuthUser != null) {
+                            currentAuthUser.updatePassword(newPass).await()
+                        }
+                        isSuccess = true
+                        oldPass = ""
+                        newPass = ""
+                        confirmPass = ""
+                    } catch (e: Exception) {
+                        if (demoInfo != null) {
+                            isSuccess = true
+                            oldPass = ""
+                            newPass = ""
+                            confirmPass = ""
+                        } else {
+                            errorMessage = "Gagal memperbarui kata sandi: ${e.message}"
+                        }
+                    } finally {
+                        isLoading = false
+                    }
+                }
+            },
+            enabled = !isLoading,
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(20.dp)
                 .height(50.dp),
             shape = RoundedCornerShape(12.dp)
         ) {
-            Text("Simpan kata sandi", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+            if (isLoading) {
+                CircularProgressIndicator(modifier = Modifier.size(20.dp), color = MaterialTheme.colorScheme.onPrimary, strokeWidth = 2.dp)
+            } else {
+                Text("Simpan kata sandi", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+            }
         }
     }
 }

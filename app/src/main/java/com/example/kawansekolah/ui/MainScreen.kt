@@ -315,19 +315,12 @@ fun MainScreen(
             }
 
             composable("profil") {
-                val canSwitchBetweenGuruAndWali = allowedRoles.contains(UserRole.GURU) && allowedRoles.contains(UserRole.WALI_KELAS)
                 ProfilScreen(
                     userName = userName,
                     userRole = userRole.name,
                     userEmail = Firebase.auth.currentUser?.email ?: "user@scolarsia.sch.id",
                     isViewAsMode = sessionManager.getLoginRole() == UserRole.ADMIN && userRole != UserRole.ADMIN,
                     viewAsRoleName = userRole.label,
-                    showRoleSwitch = canSwitchBetweenGuruAndWali,
-                    onBeralihPeran = {
-                        val targetRole = if (userRole == UserRole.GURU) UserRole.WALI_KELAS else UserRole.GURU
-                        sessionManager.setViewAsRole(targetRole)
-                        navController.navigate("beranda") { popUpTo(0) { inclusive = true } }
-                    },
                     onBackToAdminClick = {
                         sessionManager.clearViewAsRole()
                         navController.navigate("admin_beranda") { popUpTo(0) { inclusive = true } }
