@@ -118,41 +118,8 @@ fun MainScreen(
         }
     }
 
-    val startMillis = remember { System.currentTimeMillis() }
     var notifications by remember(userRole) {
-        mutableStateOf(
-            if (userRole == UserRole.GURU || userRole == UserRole.WALI_KELAS) {
-                emptyList<NotificationItem>()
-            } else {
-                listOf(
-                    NotificationItem(
-                        id = 1,
-                        title = "Login Berhasil",
-                        message = "Selamat datang kembali, $userName! Akun ${userRole.label} Anda berhasil terhubung.",
-                        timestampMillis = startMillis,
-                        type = NotificationType.LOGIN,
-                        isRead = false
-                    ),
-                    NotificationItem(
-                        id = 2,
-                        title = "Tugas Mendatang",
-                        message = "Latihan Soal Aljabar Bab 3 jatuh tempo besok jam 23:59.",
-                        timestampMillis = startMillis,
-                        type = NotificationType.TASK,
-                        relatedTaskId = 1,
-                        isRead = false
-                    ),
-                    NotificationItem(
-                        id = 3,
-                        title = "Fitur AI Tutor Aktif",
-                        message = "Tanyakan materi pelajaran atau latihan soal kapan saja dengan AI Tutor.",
-                        timestampMillis = startMillis,
-                        type = NotificationType.AI,
-                        isRead = false
-                    )
-                )
-            }
-        )
+        mutableStateOf(emptyList<NotificationItem>())
     }
 
     val completedTaskIds = remember(tasks) { tasks.filter { it.isChecked }.map { it.id }.toSet() }

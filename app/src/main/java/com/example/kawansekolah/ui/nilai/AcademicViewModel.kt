@@ -15,6 +15,7 @@ import com.example.kawansekolah.data.repository.AiRepository
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestoreException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -25,8 +26,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
 
 object SubjectSyncManager {
-    val selectedSubjectName = MutableStateFlow("Matematika")
-    val selectedSubjectId = MutableStateFlow("subj_matematika_9")
+    val selectedSubjectName = MutableStateFlow("")
+    val selectedSubjectId = MutableStateFlow("")
 }
 
 data class AcademicUiState(
@@ -34,8 +35,8 @@ data class AcademicUiState(
     val subjects: List<SubjectEntity> = emptyList(),
     val subjectDetailsList: List<SubjectWithDetails> = emptyList(),
     val currentSubject: SubjectEntity? = null,
-    val selectedSubjectId: String? = "subj_matematika_9",
-    val selectedSubjectName: String = "Matematika",
+    val selectedSubjectId: String? = null,
+    val selectedSubjectName: String = "",
     val topics: List<TopicEntity> = emptyList(),
     val grades: List<GradeEntity> = emptyList(),
     val currentInsight: AiInsightEntity? = null,
@@ -67,7 +68,6 @@ class AcademicViewModel : ViewModel() {
             }
 
             try {
-                // Timeout 8 detik per pengambilan data
                 withTimeout(30_000L) {
                     val subjectEntities = AcademicRepository.getAllSubjects()
 
@@ -112,8 +112,8 @@ class AcademicViewModel : ViewModel() {
                         subjects = subjectEntities,
                         subjectDetailsList = detailsList,
                         selectedSubjectId = selectedDetail?.subject?.id,
-                        selectedSubjectName = selectedDetail?.subject?.name ?: "Matematika",
-                        currentSubject = selectedDetail?.subject ?: subjectEntities.firstOrNull()
+                        selectedSubjectName = selectedDetail?.subject?.name ?: "",
+                        currentSubject = selectedDetail?.subject
                     )
                 }
             } catch (_: TimeoutCancellationException) {
@@ -122,7 +122,7 @@ class AcademicViewModel : ViewModel() {
                     isLoading = false,
                     errorMessage = if (fallbackList.isEmpty()) "Koneksi ke Firestore / server AI melebihi batas waktu (timeout)." else null
                 )
-            } catch (e: kotlinx.coroutines.CancellationException) {
+            } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 val fallbackList = _uiState.value.subjectDetailsList
