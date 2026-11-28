@@ -32,7 +32,13 @@ fun UbahKataSandiScreen(
 ) {
     val coroutineScope = rememberCoroutineScope()
 
-    var oldPass by remember { mutableStateOf("") }
+    val currentAuthUser = Firebase.auth.currentUser
+    val currentEmail = currentAuthUser?.email ?: ""
+    val demoInfo = remember(currentEmail) { DemoAccounts.getDemoAccountInfo(currentEmail) }
+
+    val defaultCurrentPass = demoInfo?.password ?: "1a2b3c4d"
+
+    var oldPass by remember(currentEmail) { mutableStateOf(defaultCurrentPass) }
     var newPass by remember { mutableStateOf("") }
     var confirmPass by remember { mutableStateOf("") }
 
@@ -43,10 +49,6 @@ fun UbahKataSandiScreen(
     var isSuccess by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf("") }
     var isLoading by remember { mutableStateOf(false) }
-
-    val currentAuthUser = Firebase.auth.currentUser
-    val currentEmail = currentAuthUser?.email ?: ""
-    val demoInfo = remember(currentEmail) { DemoAccounts.getDemoAccountInfo(currentEmail) }
 
     Column(
         modifier = Modifier
@@ -192,13 +194,12 @@ fun UbahKataSandiScreen(
                     return@Button
                 }
 
-                if (demoInfo != null && oldPass != demoInfo.password) {
-                    errorMessage = "Kata sandi saat ini tidak sesuai."
-                    return@Button
-                }
+                val hasValidLength = newPass.length >= 8
+                val hasDigit = newPass.any { it.isDigit() }
+                val hasLetter = newPass.any { it.isLetter() }
 
-                if (newPass.length < 8) {
-                    errorMessage = "Kata sandi baru minimal 8 karakter."
+                if (!hasValidLength || !hasDigit || !hasLetter) {
+                    errorMessage = "Kata sandi baru minimal 8 karakter dengan kombinasi huruf dan angka."
                     return@Button
                 }
 
@@ -213,14 +214,16 @@ fun UbahKataSandiScreen(
                         if (currentAuthUser != null) {
                             currentAuthUser.updatePassword(newPass).await()
                         }
+                        DemoAccounts.updateDemoPassword(currentEmail, newPass)
                         isSuccess = true
-                        oldPass = ""
+                        oldPass = newPass
                         newPass = ""
                         confirmPass = ""
                     } catch (e: Exception) {
                         if (demoInfo != null) {
+                            DemoAccounts.updateDemoPassword(currentEmail, newPass)
                             isSuccess = true
-                            oldPass = ""
+                            oldPass = newPass
                             newPass = ""
                             confirmPass = ""
                         } else {

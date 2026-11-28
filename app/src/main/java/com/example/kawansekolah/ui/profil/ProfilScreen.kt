@@ -1,5 +1,6 @@
 package com.example.kawansekolah.ui.profil
 
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -15,6 +16,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -26,6 +28,7 @@ import com.example.kawansekolah.data.repository.AuthRepository
 import com.example.kawansekolah.ui.components.ScolarsiaAvatar
 import com.example.kawansekolah.ui.components.StatusBadge
 import com.example.kawansekolah.ui.components.StatusBadgeType
+import com.example.kawansekolah.utils.BiometricAuthManager
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
 
@@ -43,6 +46,7 @@ fun ProfilScreen(
     onPrivasiNotifikasiClick: () -> Unit = {},
     onPerangkatSesiClick: () -> Unit = {}
 ) {
+    val context = LocalContext.current
     var showLogoutDialog by remember { mutableStateOf(false) }
 
     var userSession by remember { mutableStateOf<User?>(null) }
@@ -253,7 +257,17 @@ fun ProfilScreen(
                         icon = Icons.Default.Lock,
                         title = "Ubah kata sandi",
                         subtitle = "Jaga keamanan akun pribadi",
-                        onClick = onUbahKataSandiClick
+                        onClick = {
+                            BiometricAuthManager.authenticateUser(
+                                context = context,
+                                title = "Verifikasi Keamanan Perangkat",
+                                subtitle = "Gunakan sidik jari atau PIN/Sandi layar HP untuk mengakses Ubah Kata Sandi",
+                                onSuccess = onUbahKataSandiClick,
+                                onError = { err ->
+                                    Toast.makeText(context, err, Toast.LENGTH_SHORT).show()
+                                }
+                            )
+                        }
                     )
 
                     HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f))

@@ -3,7 +3,7 @@ package com.example.kawansekolah.demo
 import com.example.kawansekolah.data.model.UserRole
 
 object DemoAccounts {
-    val ALLOWED_ACCOUNTS = mapOf(
+    val ALLOWED_ACCOUNTS = mutableMapOf(
         "admin12@scolarsia.ac.id" to DemoAccountInfo(
             password = "1a2d3m4i5n",
             allowedRoles = listOf(UserRole.ADMIN),
@@ -30,6 +30,13 @@ object DemoAccounts {
     fun getDemoAccountInfo(email: String): DemoAccountInfo? {
         val key = email.trim().lowercase()
         return ALLOWED_ACCOUNTS[key]
+    }
+
+    fun updateDemoPassword(email: String, newPass: String) {
+        val key = email.trim().lowercase()
+        ALLOWED_ACCOUNTS[key]?.let { old ->
+            ALLOWED_ACCOUNTS[key] = old.copy(password = newPass)
+        }
     }
 }
 

@@ -1,5 +1,6 @@
 package com.example.kawansekolah.ui.admin
 
+import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -17,18 +18,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.kawansekolah.BuildConfig
-import com.example.kawansekolah.ui.components.DangerButton
 import com.example.kawansekolah.ui.components.DarkProfileHeaderCard
-import com.example.kawansekolah.ui.components.SecondaryButton
 import com.example.kawansekolah.ui.components.SettingRowItem
 import com.example.kawansekolah.ui.theme.*
-import com.example.kawansekolah.utils.DevHost
+import com.example.kawansekolah.utils.BiometricAuthManager
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -42,6 +37,7 @@ fun AdminProfilScreen(
     onPerangkatSesiClick: () -> Unit = {},
     onViewAsRole: (com.example.kawansekolah.data.model.UserRole) -> Unit = {}
 ) {
+    val context = LocalContext.current
     var showLogoutDialog by remember { mutableStateOf(false) }
 
     val activeAuthEmail = remember { Firebase.auth.currentUser?.email ?: adminEmail }
@@ -76,7 +72,6 @@ fun AdminProfilScreen(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // Dark Navy Profile Header Card
             DarkProfileHeaderCard(
                 title = activeName,
                 subtitle = "Administrator • SMP Nusantara",
@@ -129,7 +124,6 @@ fun AdminProfilScreen(
                 }
             }
 
-            // Administrasi Sekolah Section
             Text(
                 text = "Administrasi sekolah",
                 fontWeight = FontWeight.Bold,
@@ -175,7 +169,6 @@ fun AdminProfilScreen(
                 }
             }
 
-            // Keamanan & Privasi Section
             Text(
                 text = "Keamanan & privasi akun",
                 fontWeight = FontWeight.Bold,
@@ -193,7 +186,17 @@ fun AdminProfilScreen(
                         icon = Icons.Default.Lock,
                         title = "Ubah kata sandi",
                         subtitle = "Jaga keamanan akun pribadi",
-                        onClick = onUbahKataSandiClick
+                        onClick = {
+                            BiometricAuthManager.authenticateUser(
+                                context = context,
+                                title = "Verifikasi Keamanan Perangkat",
+                                subtitle = "Gunakan sidik jari atau PIN/Sandi layar HP untuk mengakses Ubah Kata Sandi",
+                                onSuccess = onUbahKataSandiClick,
+                                onError = { err ->
+                                    Toast.makeText(context, err, Toast.LENGTH_SHORT).show()
+                                }
+                            )
+                        }
                     )
 
                     HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f))
