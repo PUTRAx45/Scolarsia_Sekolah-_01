@@ -1,7 +1,3 @@
-/**
- * Modul Deteksi Salam Kustom (greeting.js) untuk Backend AI KawanSekolah.
- */
-
 const FILLERS = [
   'kak', 'kaka', 'kakak', 'ai', 'min', 'admin', 'pak', 'bapak', 'bu', 'ibu',
   'bang', 'mas', 'mbak', 'tutor', 'asisten', 'semua', 'ya', 'yah', 'nih', 'dong',
@@ -24,9 +20,7 @@ function detectGreeting(rawText, studentName = '') {
     return { type: null, reply: null, hasContent: false };
   }
 
-  // Definisikan pola salam & balasan
   const greetingDefinitions = [
-    // 1. Salam Waktu
     {
       type: 'time_malam',
       reply: 'Selamat malam',
@@ -64,8 +58,6 @@ function detectGreeting(rawText, studentName = '') {
         'selamat petang', 'slamat petang', 'slmt petang', 'met petang', 'petang'
       ]
     },
-
-    // 2. Salam Islami
     {
       type: 'islamic',
       reply: 'Waalaikumsalam',
@@ -74,15 +66,11 @@ function detectGreeting(rawText, studentName = '') {
         'assalamualaikum wr wb', "assalamu'alaikum wr wb", 'assalamu alaikum wr wb'
       ]
     },
-
-    // 3. Salam Umum / Halo
     {
       type: 'general',
       reply: 'Halo',
       patterns: ['halo', 'hai', 'hi', 'hello', 'hey']
     },
-
-    // 4. Ucapan Terima Kasih
     {
       type: 'thanks',
       reply: 'Sama-sama!',
@@ -94,13 +82,8 @@ function detectGreeting(rawText, studentName = '') {
   let matchedReply = null;
   let matchedPattern = null;
 
-  // Cari pattern terpanjang yang cocok terlebih dahulu
   for (const def of greetingDefinitions) {
     for (const pat of def.patterns) {
-      const words = pat.split(' ');
-      const normWords = norm.split(' ');
-
-      // Cek apakah kalimat dimulai atau mengandung kata kunci salam ini
       if (norm === pat || norm.startsWith(pat + ' ') || norm.endsWith(' ' + pat) || norm.includes(' ' + pat + ' ')) {
         if (!matchedPattern || pat.length > matchedPattern.length) {
           matchedType = def.type;
@@ -111,7 +94,6 @@ function detectGreeting(rawText, studentName = '') {
     }
   }
 
-  // Jika tidak ditemukan salam
   if (!matchedType) {
     return {
       type: null,
@@ -120,13 +102,11 @@ function detectGreeting(rawText, studentName = '') {
     };
   }
 
-  // Evaluasi apakah ada konten/pertanyaan lain di luar salam dan kata sapaan pelengkap
   let remainingText = norm;
   if (matchedPattern) {
     remainingText = remainingText.replace(matchedPattern, ' ');
   }
 
-  // Hapus kata-kata filler (kak, pak, bu, ai, min, dll.)
   const normStudentName = normalizeText(studentName);
   const studentWords = normStudentName ? normStudentName.split(' ') : [];
 
@@ -134,7 +114,6 @@ function detectGreeting(rawText, studentName = '') {
     if (!word) return false;
     if (FILLERS.includes(word)) return false;
     if (studentWords.includes(word)) return false;
-    // Hapus variasi wr wb
     if (word === 'wr' || word === 'wb' || word === 'wabarakatuh' || word === 'warahmatullahi') return false;
     return true;
   });

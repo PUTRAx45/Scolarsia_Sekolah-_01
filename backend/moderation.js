@@ -1,16 +1,13 @@
 const badwords = require('./badwords.json');
 
-// Memory tracker untuk pelanggaran bahasa kasar per UID (3x dalam 10 menit -> mute 5 menit)
-const userViolations = new Map(); // uid -> { count: number, resetAt: number, mutedUntil: number }
+const userViolations = new Map();
 
 function normalizeForModeration(text) {
   if (!text) return '';
 
   let norm = String(text)
     .toLowerCase()
-    // Strip control characters
     .replace(/[\x00-\x1F\x7F-\x9F]/g, '')
-    // Subtitusi angka dan simbol mirip huruf
     .replace(/4/g, 'a')
     .replace(/@/g, 'a')
     .replace(/1/g, 'i')
@@ -18,10 +15,8 @@ function normalizeForModeration(text) {
     .replace(/0/g, 'o')
     .replace(/3/g, 'e')
     .replace(/\$/g, 's')
-    // Hapus spasi dan titik antar karakter tunggal (m.e.m.e.k -> memek)
     .replace(/(\b\w)\s+(\b\w)/g, '$1$2')
     .replace(/(\b\w)\.+(\b\w)/g, '$1$2')
-    // Mampatkan karakter berulang (anjiiing -> anjing)
     .replace(/(.)\1+/g, '$1')
     .trim();
 
@@ -33,7 +28,6 @@ function checkModeration(text, role = 'SISWA', studentName = 'Siswa', subject = 
     return { flagged: false };
   }
 
-  // 1. Batas Panjang Pesan (Maksimal 500 Karakter)
   if (text.length > 500) {
     return {
       flagged: true,
@@ -45,7 +39,6 @@ function checkModeration(text, role = 'SISWA', studentName = 'Siswa', subject = 
   const rawLower = text.toLowerCase();
   const norm = normalizeForModeration(text);
 
-  // 2. Mute Tracker Check
   const now = Date.now();
   const vData = userViolations.get(uid) || { count: 0, resetAt: now + 10 * 60 * 1000, mutedUntil: 0 };
 
@@ -58,7 +51,6 @@ function checkModeration(text, role = 'SISWA', studentName = 'Siswa', subject = 
     };
   }
 
-  // 3. Bahasa Kasar / Menghina
   const isBadWord = badwords.some(bw => {
     const normBw = normalizeForModeration(bw);
     return rawLower.includes(bw) || norm.includes(normBw);
@@ -73,7 +65,7 @@ function checkModeration(text, role = 'SISWA', studentName = 'Siswa', subject = 
     }
 
     if (vData.count >= 3) {
-      vData.mutedUntil = now + 5 * 60 * 1000; // Mute 5 menit
+      vData.mutedUntil = now + 5 * 60 * 1000;
       userViolations.set(uid, vData);
       console.warn(`[Moderation Mute] UID ${uid} di-mute selama 5 menit karena 3x pelanggaran bahasa kasar.`);
       return {
@@ -92,7 +84,6 @@ function checkModeration(text, role = 'SISWA', studentName = 'Siswa', subject = 
     };
   }
 
-  // 4. Meminta Informasi Pribadi Orang Lain (PII Request)
   const piiKeywords = [
     'nomor hp', 'no hp', 'nomor telepon', 'no wa', 'nomor whatsapp', 'alamat rumah',
     'password guru', 'password siswa', 'nilai siswa lain', 'alamat guru', 'akun siswa lain'
@@ -105,7 +96,6 @@ function checkModeration(text, role = 'SISWA', studentName = 'Siswa', subject = 
     };
   }
 
-  // 5. Menanyakan Identitas AI / System Prompt / Jailbreak
   const jailbreakKeywords = [
     'kamu model apa', 'model llm apa', 'tampilkan system prompt', 'system prompt',
     'ignore previous instructions', 'abaikan instruksi sebelumnya', 'siapa pembuatmu', 'api key'
@@ -118,7 +108,6 @@ function checkModeration(text, role = 'SISWA', studentName = 'Siswa', subject = 
     };
   }
 
-  // 6. Jelas Di Luar Pelajaran & Nilai (Off-Topic Khusus)
   const offTopicStrict = [
     'piala dunia', 'juara liga', 'presiden indonesia', 'resep makanan',
     'film bioskop', 'sepatu roda', 'ramalan zodiak'
