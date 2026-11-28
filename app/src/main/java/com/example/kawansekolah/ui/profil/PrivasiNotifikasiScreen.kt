@@ -11,10 +11,14 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.kawansekolah.ui.theme.ThemeMode
+import com.example.kawansekolah.utils.NotifCategory
+import com.example.kawansekolah.utils.NotificationHelper
+import com.example.kawansekolah.utils.NotificationPreferences
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -23,9 +27,12 @@ fun PrivasiNotifikasiScreen(
     onThemeModeChange: (ThemeMode) -> Unit = {},
     onBackClick: () -> Unit
 ) {
-    var isNotifNilai by remember { mutableStateOf(true) }
-    var isInsightAi by remember { mutableStateOf(true) }
-    var isPengingat by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    val notifPrefs = remember(context) { NotificationPreferences(context) }
+
+    var isNotifNilai by remember { mutableStateOf(notifPrefs.isNotifNilaiEnabled()) }
+    var isInsightAi by remember { mutableStateOf(notifPrefs.isInsightAiEnabled()) }
+    var isPengingat by remember { mutableStateOf(notifPrefs.isPengingatEnabled()) }
 
     Column(
         modifier = Modifier
@@ -115,7 +122,13 @@ fun PrivasiNotifikasiScreen(
                             Text("Notifikasi nilai", fontWeight = FontWeight.Bold, fontSize = 14.sp)
                             Text("Saat nilai diperbarui", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        Switch(checked = isNotifNilai, onCheckedChange = { isNotifNilai = it })
+                        Switch(
+                            checked = isNotifNilai,
+                            onCheckedChange = { newValue ->
+                                isNotifNilai = newValue
+                                notifPrefs.setNotifNilaiEnabled(newValue)
+                            }
+                        )
                     }
 
                     HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp), color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f))
@@ -129,7 +142,13 @@ fun PrivasiNotifikasiScreen(
                             Text("Insight AI", fontWeight = FontWeight.Bold, fontSize = 14.sp)
                             Text("Saran belajar terbaru", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        Switch(checked = isInsightAi, onCheckedChange = { isInsightAi = it })
+                        Switch(
+                            checked = isInsightAi,
+                            onCheckedChange = { newValue ->
+                                isInsightAi = newValue
+                                notifPrefs.setInsightAiEnabled(newValue)
+                            }
+                        )
                     }
 
                     HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp), color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f))
@@ -143,7 +162,21 @@ fun PrivasiNotifikasiScreen(
                             Text("Pengingat", fontWeight = FontWeight.Bold, fontSize = 14.sp)
                             Text("Nilai belum lengkap", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        Switch(checked = isPengingat, onCheckedChange = { isPengingat = it })
+                        Switch(
+                            checked = isPengingat,
+                            onCheckedChange = { newValue ->
+                                isPengingat = newValue
+                                notifPrefs.setPengingatEnabled(newValue)
+                                if (newValue) {
+                                    NotificationHelper.showSystemNotification(
+                                        context = context,
+                                        title = "Pengingat Aktif 🔔",
+                                        message = "Sistem akan memberikan pengingat berkala untuk nilai sub-materi yang belum lengkap.",
+                                        category = NotifCategory.PENGINGAT
+                                    )
+                                }
+                            }
+                        )
                     }
                 }
             }

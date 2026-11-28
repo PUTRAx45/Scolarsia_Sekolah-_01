@@ -10,6 +10,13 @@ import androidx.core.app.NotificationCompat
 import com.example.kawansekolah.MainActivity
 import com.example.kawansekolah.R
 
+enum class NotifCategory {
+    NILAI,
+    AI,
+    PENGINGAT,
+    GENERAL
+}
+
 object NotificationHelper {
     private const val CHANNEL_ID = "kawan_sekolah_notifications"
     private const val CHANNEL_NAME = "Notifikasi KawanSekolah"
@@ -33,35 +40,47 @@ object NotificationHelper {
         title: String,
         message: String,
         notificationId: Int = (1000..999999).random(),
-        navigateTo: String? = null
+        navigateTo: String? = null,
+        category: NotifCategory = NotifCategory.GENERAL
     ) {
-        createNotificationChannel(context)
-
-        val intent = Intent(context, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
-            if (!navigateTo.isNullOrBlank()) {
-                putExtra("navigate_to", navigateTo)
-            }
+        val prefs = NotificationPreferences(context)
+        when (category) {
+            NotifCategory.NILAI -> if (!prefs.isNotifNilaiEnabled()) return
+            NotifCategory.AI -> if (!prefs.isInsightAiEnabled()) return
+            NotifCategory.PENGINGAT -> if (!prefs.isPengingatEnabled()) return
+            NotifCategory.GENERAL -> {}
         }
-        val pendingIntent: PendingIntent = PendingIntent.getActivity(
-            context,
-            notificationId,
-            intent,
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
-        )
 
-        val builder = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(R.mipmap.ic_launcher)
-            .setContentTitle(title)
-            .setContentText(message)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(message))
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setDefaults(NotificationCompat.DEFAULT_ALL)
-            .setAutoCancel(true)
-            .setContentIntent(pendingIntent)
+        try {
+            createNotificationChannel(context)
 
-        val notificationManager =
-            context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        notificationManager.notify(notificationId, builder.build())
+            val intent = Intent(context, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                if (!navigateTo.isNullOrBlank()) {
+                    putExtra("navigate_to", navigateTo)
+                }
+            }
+            val pendingIntent: PendingIntent = PendingIntent.getActivity(
+                context,
+                notificationId,
+                intent,
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+            )
+
+            val builder = NotificationCompat.Builder(context, CHANNEL_ID)
+                .setSmallIcon(R.mipmap.ic_launcher)
+                .setContentTitle(title)
+                .setContentText(message)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(message))
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setDefaults(NotificationCompat.DEFAULT_ALL)
+                .setAutoCancel(true)
+                .setContentIntent(pendingIntent)
+
+            val notificationManager =
+                context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            notificationManager.notify(notificationId, builder.build())
+        } catch (_: Exception) {
+        }
     }
 }
