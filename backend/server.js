@@ -12,12 +12,10 @@ const { initDbSchema, syncUserToPostgres, syncAllFirestoreToPostgres } = require
 
 process.on('uncaughtException', (err) => {
   console.error('❌ CRITICAL: Uncaught Exception:', err.message);
-  process.exit(1);
 });
 
 process.on('unhandledRejection', (reason, promise) => {
   console.error('❌ CRITICAL: Unhandled Rejection:', reason);
-  process.exit(1);
 });
 
 if (process.env.NODE_ENV !== 'production') {
@@ -464,12 +462,16 @@ Jawaban Bahasa Indonesia, maksimal 3 kalimat, hanya berdasarkan data nilai yang 
     } catch (aiErr) {
       const statusCode = aiErr.statusCode || 502;
       const code = aiErr.code || 'AI_KEY_INVALID';
-      const publicMsg = aiErr.publicMessage || aiErr.message || 'AI belum dikonfigurasi atau kunci tidak valid';
+      const publicMsg = 'Saat ini layanan AI Analytics sedang dalam pemulihan. Silakan ajukan pertanyaan kembali beberapa saat lagi.';
       return res.status(statusCode).json({
-        status: 'error',
+        status: 'degraded',
         modelCalled: false,
         code: code,
-        message: publicMsg
+        message: publicMsg,
+        data: {
+          answer: publicMsg,
+          aiRecommendation: publicMsg
+        }
       });
     }
   } catch (error) {
