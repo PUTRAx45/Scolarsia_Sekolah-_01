@@ -33,8 +33,11 @@ fun SplashScreen(
     val context = LocalContext.current
 
     LaunchedEffect(Unit) {
-        delay(2500L)
-        onTimeout()
+        try {
+            delay(2500L)
+        } finally {
+            onTimeout()
+        }
     }
 
     val infiniteTransition = rememberInfiniteTransition(label = "splash_loading_slowmo")
@@ -91,7 +94,6 @@ fun SplashScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
-            // Static Logo Box Badge
             Box(
                 modifier = Modifier
                     .size(128.dp)
@@ -108,7 +110,6 @@ fun SplashScreen(
 
             Spacer(modifier = Modifier.height(20.dp))
 
-            // Static Title Text
             Text(
                 text = "Scolarsia",
                 fontSize = 32.sp,
@@ -116,7 +117,6 @@ fun SplashScreen(
                 color = Color.White
             )
 
-            // Static Tagline Text
             Text(
                 text = "Sinergi Sekolah, Panduan Masa Depan",
                 fontSize = 14.sp,
@@ -126,7 +126,6 @@ fun SplashScreen(
 
             Spacer(modifier = Modifier.height(36.dp))
 
-            // 4 Animated Dots with Fixed Layout Height (Logo & Text Stay 100% Still)
             Row(
                 modifier = Modifier.height(20.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),

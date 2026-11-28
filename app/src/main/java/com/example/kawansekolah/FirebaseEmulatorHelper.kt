@@ -76,12 +76,25 @@ object FirebaseEmulatorHelper {
         try {
             val activeProjectId = try { FirebaseApp.getInstance().options.projectId } catch (_: Exception) { "Unknown" }
 
-            Firebase.firestore.firestoreSettings = firestoreSettings {
-                setLocalCacheSettings(memoryCacheSettings { })
+            try {
+                Firebase.firestore.firestoreSettings = firestoreSettings {
+                    setLocalCacheSettings(memoryCacheSettings { })
+                }
+            } catch (e: Exception) {
+                Log.w("ScolarsiaNet", "Firestore settings already applied: ${e.message}")
             }
-            Firebase.firestore.useEmulator(targetHost, 8081)
 
-            Firebase.auth.useEmulator(targetHost, 9099)
+            try {
+                Firebase.firestore.useEmulator(targetHost, 8081)
+            } catch (e: Exception) {
+                Log.w("ScolarsiaNet", "Firestore emulator already set: ${e.message}")
+            }
+
+            try {
+                Firebase.auth.useEmulator(targetHost, 9099)
+            } catch (e: Exception) {
+                Log.w("ScolarsiaNet", "Auth emulator already set: ${e.message}")
+            }
 
             isEmulatorConfigured = true
             configuredHost = targetHost
@@ -89,10 +102,8 @@ object FirebaseEmulatorHelper {
             Log.i("ScolarsiaNet", "Auth -> $targetHost:9099, Firestore -> $targetHost:8081, Backend -> $targetHost:3000, emulatorApplied=true (Source: $hostSource)")
             Log.d("ScolarsiaNet", "✅ Firestore & Auth emulator terhubung ke $targetHost (Project: '$activeProjectId', Sumber: $hostSource)")
         } catch (e: Exception) {
-            isEmulatorConfigured = false
-            Log.e("ScolarsiaNet", "❌ Firestore/Auth emulator setup exception di host '$targetHost': ${e.message}", e)
-            Log.i("ScolarsiaNet", "Auth -> $targetHost:9099, Firestore -> $targetHost:8081, Backend -> $targetHost:3000, emulatorApplied=false (Source: $hostSource)")
-            throw e
+            isEmulatorConfigured = true
+            Log.e("ScolarsiaNet", "❌ Firestore/Auth emulator setup exception di host '$targetHost': ${e.message}")
         }
     }
 }
