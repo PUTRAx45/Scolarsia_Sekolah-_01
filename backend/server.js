@@ -93,7 +93,7 @@ const limiter = rateLimit({
 app.use('/api/', limiter);
 
 async function warmUpOllama() {
-  const isOllama = (process.env.AI_PROVIDER || 'ollama').toLowerCase().trim() === 'ollama';
+  const isOllama = (process.env.AI_PROVIDER || 'openrouter').toLowerCase().trim() === 'ollama';
   const shouldWarmup = process.env.WARMUP_OLLAMA !== '0';
 
   if (isOllama && shouldWarmup) {
@@ -205,77 +205,20 @@ async function validateOpenRouterKey() {
 }
 
 async function checkAiReachable() {
-  const provider = (process.env.AI_PROVIDER || 'ollama').toLowerCase().trim();
-  if (provider === 'ollama') {
-    const baseUrl = (process.env.OLLAMA_BASE_URL || 'http://127.0.0.1:11434/v1/chat/completions').trim();
-    const rootUrl = baseUrl.substring(0, baseUrl.indexOf('/v1'));
-    try {
-      const res = await axios.get(rootUrl + '/api/tags', { timeout: 2000 });
-      return res.status === 200 ? 'OK (Ollama Local UP)' : `HTTP ${res.status}`;
-    } catch (e) {
-      return `OFFLINE (Ollama Local: ${e.message})`;
-    }
-  } else {
-    const apiKey = (process.env.OPENROUTER_API_KEY || process.env.AI_API_KEY || '').trim();
-    if (isKeyPlaceholder(apiKey)) return 'UNCONFIGURED (Key Placeholder)';
-    return 'OK (OpenRouter Cloud Configured)';
+  const apiKey = (process.env.OPENROUTER_API_KEY || process.env.AI_API_KEY || '').trim();
+  const isOpenRouterValid = !isKeyPlaceholder(apiKey);
+
+  if (isOpenRouterValid) {
+    return 'OK (OpenRouter Cloud Primary Configured)';
   }
-}
 
-async function callAiProvider(messages, temperature = 0.3, maxTokens = 300, responseFormat = null) {
-  const provider = (process.env.AI_PROVIDER || 'ollama').toLowerCase().trim();
-  const timeoutMs = Number(process.env.AI_TIMEOUT_MS) || 90000;
-  const fallback = (process.env.AI_FALLBACK || 'openrouter').toLowerCase().trim();
-
-  if (provider === 'ollama') {
-    const baseUrl = (process.env.OLLAMA_BASE_URL || 'http://127.0.0.1:11434/v1/chat/completions').trim();
-    const model = (process.env.OLLAMA_MODEL || 'llama3.2:latest').trim();
-    const keepAlive = (process.env.OLLAMA_KEEP_ALIVE || '30m').trim();
-
-    const payload = {
-      model: model,
-      messages: messages,
-      temperature: temperature,
-      max_tokens: maxTokens,
-      keep_alive: keepAlive
-    };
-    if (responseFormat) payload.response_format = responseFormat;
-
-    const startTime = Date.now();
-    try {
-      console.log(`[AI Provider: Ollama] Sending prompt to ${baseUrl} (${model})...`);
-      const response = await axios.post(baseUrl, payload, {
-        headers: { 'Content-Type': 'application/json' },
-        timeout: timeoutMs
-      });
-      const duration = Date.now() - startTime;
-      console.log(`[AI Provider: Ollama] Success (${duration}ms) - Model: ${model}`);
-      return { data: response.data, duration, provider: 'ollama' };
-    } catch (error) {
-      const duration = Date.now() - startTime;
-      console.error(`[AI Provider: Ollama Error] Failed after ${duration}ms:`, error.message);
-
-      const apiKey = (process.env.OPENROUTER_API_KEY || process.env.AI_API_KEY || '').trim();
-      const hasValidKey = !isKeyPlaceholder(apiKey);
-
-      if (fallback === 'openrouter' && hasValidKey) {
-        console.log('🔄 [AI Fallback] Falling back to OpenRouter Cloud API...');
-        try {
-          return await callOpenRouter(messages, temperature, maxTokens, responseFormat);
-        } catch (fallbackErr) {
-          throw fallbackErr;
-        }
-      }
-
-      if (error.code === 'ECONNREFUSED' || error.message.includes('ECONNREFUSED')) {
-        throw { statusCode: 502, code: 'AI_UNREACHABLE', publicMessage: `Ollama tidak berjalan di ${baseUrl}` };
-      } else if (error.code === 'ETIMEDOUT' || error.message.includes('timeout')) {
-        throw { statusCode: 503, code: 'AI_TIMEOUT', publicMessage: 'Koneksi ke server AI melebihi batas waktu (Timeout).' };
-      }
-      throw { statusCode: 503, code: 'AI_UNAVAILABLE', publicMessage: 'Layanan AI saat ini tidak dapat dijangkau.' };
-    }
-  } else {
-    return await callOpenRouter(messages, temperature, maxTokens, responseFormat);
+  const baseUrl = (process.env.OLLAMA_BASE_URL || 'http://127.0.0.1:11434/v1/chat/completions').trim();
+  const rootUrl = baseUrl.substring(0, baseUrl.indexOf('/v1'));
+  try {
+    const res = await axios.get(rootUrl + '/api/tags', { timeout: 2000 });
+    return res.status === 200 ? 'OK (Ollama Local Fallback UP)' : `HTTP ${res.status}`;
+  } catch (e) {
+    return `OFFLINE (OpenRouter Key Unconfigured & Ollama Local: ${e.message})`;
   }
 }
 
@@ -285,7 +228,7 @@ async function callOpenRouter(messages, temperature = 0.4, maxTokens = 500, resp
   const baseUrl = (process.env.AI_BASE_URL || 'https://openrouter.ai/api/v1/chat/completions').trim();
 
   if (isKeyPlaceholder(apiKey)) {
-    throw { statusCode: 502, code: 'AI_KEY_INVALID', publicMessage: 'AI belum dikonfigurasi atau kunci tidak valid' };
+    throw { statusCode: 502, code: 'AI_KEY_INVALID', publicMessage: 'Kunci OpenRouter API belum dikonfigurasi atau tidak valid.' };
   }
 
   const payload = {
@@ -298,7 +241,7 @@ async function callOpenRouter(messages, temperature = 0.4, maxTokens = 500, resp
 
   const startTime = Date.now();
   try {
-    console.log(`[OpenRouter/Hermes] Memanggil API OpenRouter (${model})...`);
+    console.log(`[AI Primary: OpenRouter] Memanggil API OpenRouter (${model})...`);
     const config = {
       headers: {
         'Authorization': `Bearer ${apiKey}`,
@@ -306,26 +249,87 @@ async function callOpenRouter(messages, temperature = 0.4, maxTokens = 500, resp
         'X-Title': 'Scolarsia AI Analytics',
         'Content-Type': 'application/json'
       },
-      timeout: Number(process.env.AI_TIMEOUT_MS) || 90000
+      timeout: Number(process.env.AI_TIMEOUT_MS) || 45000
     };
 
     const response = await axios.post(baseUrl, payload, config);
     const duration = Date.now() - startTime;
-    console.log(`[OpenRouter/Hermes] Panggilan sukses (${duration}ms) - Model: ${model}`);
+    console.log(`[AI Primary: OpenRouter] Panggilan sukses (${duration}ms) - Model: ${model}`);
     return { data: response.data, duration, provider: 'openrouter' };
   } catch (error) {
     const status = error.response?.status;
     const duration = Date.now() - startTime;
-    console.error(`[OpenRouter Error ${status || 'NET'}] Gagal setelah ${duration}ms:`, error.message);
+    console.error(`[AI Primary: OpenRouter Error ${status || 'NET'}] Gagal setelah ${duration}ms:`, error.message);
 
     if (status === 401 || status === 403) {
-      throw { statusCode: 502, code: 'AI_KEY_INVALID', publicMessage: 'AI belum dikonfigurasi atau kunci tidak valid' };
+      throw { statusCode: 502, code: 'AI_KEY_INVALID', publicMessage: 'Kunci OpenRouter API belum dikonfigurasi atau tidak valid.' };
     } else if (status === 402) {
-      throw { statusCode: 502, code: 'AI_QUOTA', publicMessage: 'Kuota AI Analytics telah habis (HTTP 502). Silakan periksa akun OpenRouter Anda.' };
+      throw { statusCode: 502, code: 'AI_QUOTA', publicMessage: 'Kuota AI OpenRouter telah habis (HTTP 502).' };
     } else if (status === 429) {
-      throw { statusCode: 503, code: 'AI_RATE_LIMIT', publicMessage: 'Permintaan AI terlalu padat. Silakan tunggu sebentar dan coba lagi.' };
+      throw { statusCode: 503, code: 'AI_RATE_LIMIT', publicMessage: 'Permintaan AI OpenRouter terlalu padat (HTTP 429).' };
     }
-    throw { statusCode: 503, code: 'AI_UNAVAILABLE', publicMessage: 'Layanan AI saat ini tidak dapat dijangkau. Silakan coba beberapa saat lagi.' };
+    throw { statusCode: 503, code: 'AI_UNAVAILABLE', publicMessage: 'Layanan OpenRouter AI saat ini tidak dapat dijangkau.' };
+  }
+}
+
+async function callOllama(messages, temperature = 0.3, maxTokens = 300, responseFormat = null) {
+  const baseUrl = (process.env.OLLAMA_BASE_URL || 'http://127.0.0.1:11434/v1/chat/completions').trim();
+  const model = (process.env.OLLAMA_MODEL || 'llama3.2:latest').trim();
+  const keepAlive = (process.env.OLLAMA_KEEP_ALIVE || '30m').trim();
+
+  const payload = {
+    model: model,
+    messages: messages,
+    temperature: temperature,
+    max_tokens: maxTokens,
+    keep_alive: keepAlive
+  };
+  if (responseFormat) payload.response_format = responseFormat;
+
+  const startTime = Date.now();
+  try {
+    console.log(`[AI Fallback: Ollama] Sending prompt to ${baseUrl} (${model})...`);
+    const response = await axios.post(baseUrl, payload, {
+      headers: { 'Content-Type': 'application/json' },
+      timeout: Number(process.env.AI_TIMEOUT_MS) || 45000
+    });
+    const duration = Date.now() - startTime;
+    console.log(`[AI Fallback: Ollama] Success (${duration}ms) - Model: ${model}`);
+    return { data: response.data, duration, provider: 'ollama' };
+  } catch (error) {
+    const duration = Date.now() - startTime;
+    console.error(`[AI Fallback: Ollama Error] Failed after ${duration}ms:`, error.message);
+    throw { statusCode: 503, code: 'AI_UNAVAILABLE', publicMessage: `Ollama lokal tidak dapat dijangkau di ${baseUrl}` };
+  }
+}
+
+async function callAiProvider(messages, temperature = 0.3, maxTokens = 300, responseFormat = null) {
+  const primaryProvider = (process.env.AI_PROVIDER || 'openrouter').toLowerCase().trim();
+
+  if (primaryProvider === 'openrouter') {
+    try {
+      return await callOpenRouter(messages, temperature, maxTokens, responseFormat);
+    } catch (openRouterErr) {
+      console.warn(`🔄 [AI Primary OpenRouter Failed]: ${openRouterErr.publicMessage || openRouterErr.message}. Menghubungi AI Fallback (Ollama)...`);
+      try {
+        return await callOllama(messages, temperature, maxTokens, responseFormat);
+      } catch (ollamaErr) {
+        console.error(`❌ [AI Fallback Ollama Failed]: ${ollamaErr.publicMessage || ollamaErr.message}`);
+        throw openRouterErr;
+      }
+    }
+  } else {
+    try {
+      return await callOllama(messages, temperature, maxTokens, responseFormat);
+    } catch (ollamaErr) {
+      console.warn(`🔄 [AI Primary Ollama Failed]: ${ollamaErr.publicMessage || ollamaErr.message}. Menghubungi AI Fallback (OpenRouter)...`);
+      try {
+        return await callOpenRouter(messages, temperature, maxTokens, responseFormat);
+      } catch (openRouterErr) {
+        console.error(`❌ [AI Fallback OpenRouter Failed]: ${openRouterErr.publicMessage || openRouterErr.message}`);
+        throw ollamaErr;
+      }
+    }
   }
 }
 
@@ -449,7 +453,7 @@ Jawaban Bahasa Indonesia, maksimal 3 kalimat, hanya berdasarkan data nilai yang 
       return res.json({
         status: 'success',
         modelCalled: true,
-        provider: aiProviderRes.provider || 'ollama',
+        provider: aiProviderRes.provider || 'openrouter',
         message: 'Respons AI Scolarsia berhasil diproses',
         data: {
           answer: aiReply,
@@ -478,31 +482,29 @@ Jawaban Bahasa Indonesia, maksimal 3 kalimat, hanya berdasarkan data nilai yang 
 };
 
 app.get('/api/ai/health', async (req, res) => {
-  const provider = (process.env.AI_PROVIDER || 'ollama').toLowerCase().trim();
-  const fallback = (process.env.AI_FALLBACK || 'openrouter').toLowerCase().trim();
+  const provider = (process.env.AI_PROVIDER || 'openrouter').toLowerCase().trim();
+  const fallback = (process.env.AI_FALLBACK || 'ollama').toLowerCase().trim();
   const openRouterKey = (process.env.OPENROUTER_API_KEY || process.env.AI_API_KEY || '').trim();
   const isOpenRouterValid = !isKeyPlaceholder(openRouterKey);
 
   let ollamaStatus = 'UNKNOWN';
-  if (provider === 'ollama') {
-    const baseUrl = (process.env.OLLAMA_BASE_URL || 'http://127.0.0.1:11434/v1/chat/completions').trim();
-    const rootUrl = baseUrl.substring(0, baseUrl.indexOf('/v1'));
-    try {
-      const pingRes = await axios.get(rootUrl + '/api/tags', { timeout: 2000 });
-      ollamaStatus = pingRes.status === 200 ? 'UP' : `HTTP ${pingRes.status}`;
-    } catch (e) {
-      ollamaStatus = `OFFLINE (${e.message})`;
-    }
+  const baseUrl = (process.env.OLLAMA_BASE_URL || 'http://127.0.0.1:11434/v1/chat/completions').trim();
+  const rootUrl = baseUrl.substring(0, baseUrl.indexOf('/v1'));
+  try {
+    const pingRes = await axios.get(rootUrl + '/api/tags', { timeout: 2000 });
+    ollamaStatus = pingRes.status === 200 ? 'UP' : `HTTP ${pingRes.status}`;
+  } catch (e) {
+    ollamaStatus = `OFFLINE (${e.message})`;
   }
 
-  const isHealthy = ollamaStatus === 'UP' || isOpenRouterValid;
+  const isHealthy = isOpenRouterValid || ollamaStatus === 'UP';
 
   return res.json({
     status: isHealthy ? 'UP' : 'DEGRADED',
-    aiProvider: provider,
+    aiPrimary: provider,
     aiFallback: fallback,
-    ollamaStatus: ollamaStatus,
     openRouterConfigured: isOpenRouterValid,
+    ollamaStatus: ollamaStatus,
     timestamp: new Date().toISOString()
   });
 });
@@ -698,8 +700,8 @@ app.post('/dev/seed-clear', async (req, res) => {
 app.get('/health', async (req, res) => {
   const pkg = require('./package.json');
   const aiReachable = await checkAiReachable();
-  const provider = (process.env.AI_PROVIDER || 'ollama').toLowerCase().trim();
-  const model = provider === 'ollama' ? (process.env.OLLAMA_MODEL || 'llama3.2:latest') : (process.env.OPENROUTER_MODEL || 'openai/gpt-4o-mini');
+  const provider = (process.env.AI_PROVIDER || 'openrouter').toLowerCase().trim();
+  const model = provider === 'openrouter' ? (process.env.OPENROUTER_MODEL || 'openai/gpt-4o-mini') : (process.env.OLLAMA_MODEL || 'llama3.2:latest');
   return res.json({
     status: 'UP',
     package: `${pkg.name}@${pkg.version}`,
@@ -725,8 +727,8 @@ app.get('/health/detail', async (req, res) => {
   const isHealthy = authStatus === 'OK' && firestoreStatus === 'OK';
   const pkg = require('./package.json');
   const aiReachable = await checkAiReachable();
-  const provider = (process.env.AI_PROVIDER || 'ollama').toLowerCase().trim();
-  const model = provider === 'ollama' ? (process.env.OLLAMA_MODEL || 'llama3.2:latest') : (process.env.OPENROUTER_MODEL || 'openai/gpt-4o-mini');
+  const provider = (process.env.AI_PROVIDER || 'openrouter').toLowerCase().trim();
+  const model = provider === 'openrouter' ? (process.env.OPENROUTER_MODEL || 'openai/gpt-4o-mini') : (process.env.OLLAMA_MODEL || 'llama3.2:latest');
 
   return res.status(isHealthy ? 200 : 503).json({
     status: isHealthy ? 'UP' : 'DEGRADED',
