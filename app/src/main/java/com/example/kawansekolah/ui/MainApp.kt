@@ -104,7 +104,9 @@ fun MainApp(
             Surface(
                 color = Color(0xFFDC2626),
                 contentColor = Color.White,
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .statusBarsPadding()
             ) {
                 Row(
                     modifier = Modifier
