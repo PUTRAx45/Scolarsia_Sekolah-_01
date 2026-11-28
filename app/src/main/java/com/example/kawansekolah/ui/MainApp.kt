@@ -28,6 +28,7 @@ import com.example.kawansekolah.utils.NotificationHelper
 import com.example.kawansekolah.utils.UserSessionManager
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
 @Composable
@@ -59,7 +60,7 @@ fun MainApp(
         if (currentUser != null) {
             isRestoringSession = true
             sessionRestoreError = null
-            coroutineScope.launch {
+            coroutineScope.launch(Dispatchers.IO) {
                 try {
                     val profile = AuthRepository.getUserProfile(currentUser.uid)
                     if (profile != null) {
@@ -93,7 +94,7 @@ fun MainApp(
 
     LaunchedEffect(Unit) {
         FirebaseEmulatorHelper.setupEmulators(context)
-        coroutineScope.launch {
+        coroutineScope.launch(Dispatchers.IO) {
             SeedDataHelper.seedDatabase()
         }
         restoreSession()
@@ -213,17 +214,22 @@ fun MainApp(
                     currentThemeMode = currentThemeMode,
                     onThemeModeChange = onThemeModeChange,
                     onLogout = {
-                        coroutineScope.launch {
-                            val uid = Firebase.auth.currentUser?.uid
-                            uid?.let { DeviceSessionManager.markCurrentSessionInactive(context, it) }
-                            Firebase.auth.signOut()
-                            AuthRepository.clearCache()
-                            sessionManager.clearSession()
-                            isLoggedIn = false
-                            selectedRoleForLogin = null
-                            userDisplayName = "Pengguna"
-                            userRole = UserRole.SISWA
-                            Log.i("ScolarsiaAuth", "Sesi berhasil dibersihkan (Logout).")
+                        val uid = Firebase.auth.currentUser?.uid
+                        isLoggedIn = false
+                        selectedRoleForLogin = null
+                        userDisplayName = "Pengguna"
+                        userRole = UserRole.SISWA
+                        sessionManager.clearSession()
+                        AuthRepository.clearCache()
+
+                        coroutineScope.launch(Dispatchers.IO) {
+                            try {
+                                uid?.let { DeviceSessionManager.markCurrentSessionInactive(context, it) }
+                                Firebase.auth.signOut()
+                                Log.i("ScolarsiaAuth", "Sesi berhasil dibersihkan (Logout).")
+                            } catch (e: Exception) {
+                                Log.e("ScolarsiaAuth", "Error saat logout: ${e.message}")
+                            }
                         }
                     },
                     initialNavigateTo = initialNavigateTo,

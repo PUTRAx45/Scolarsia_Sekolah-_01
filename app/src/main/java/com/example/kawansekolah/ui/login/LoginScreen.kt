@@ -20,7 +20,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusDirection
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
@@ -43,8 +42,6 @@ import com.example.kawansekolah.data.model.UserRole
 import com.example.kawansekolah.ui.theme.TextMuted
 import com.example.kawansekolah.utils.DevHost
 import com.example.kawansekolah.utils.UserSessionManager
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -55,7 +52,6 @@ fun LoginScreen(
 ) {
     val authViewModel: AuthViewModel = viewModel()
     val authUiState by authViewModel.uiState.collectAsState()
-    val coroutineScope = rememberCoroutineScope()
     val scrollState = rememberScrollState()
     val context = LocalContext.current
     val focusManager = LocalFocusManager.current
@@ -236,13 +232,7 @@ fun LoginScreen(
 
             OutlinedTextField(
                 value = passwordInput,
-                onValueChange = {
-                    passwordInput = it
-                    coroutineScope.launch {
-                        delay(100L)
-                        scrollState.animateScrollTo(scrollState.maxValue)
-                    }
-                },
+                onValueChange = { passwordInput = it },
                 label = { Text("Kata sandi") },
                 placeholder = { Text(passwordPlaceholder, fontSize = 12.sp, color = TextMuted) },
                 colors = OutlinedTextFieldDefaults.colors(
@@ -270,15 +260,7 @@ fun LoginScreen(
                 ),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .semantics { contentType = ContentType.Password }
-                    .onFocusChanged { focusState ->
-                        if (focusState.isFocused) {
-                            coroutineScope.launch {
-                                delay(200L)
-                                scrollState.animateScrollTo(scrollState.maxValue)
-                            }
-                        }
-                    },
+                    .semantics { contentType = ContentType.Password },
                 singleLine = true,
                 shape = RoundedCornerShape(12.dp)
             )
