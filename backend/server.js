@@ -338,34 +338,6 @@ const handleAiRequest = async (req, res) => {
   try {
     const { question, subject = 'Matematika' } = req.body;
 
-    if (question) {
-      const greetingReply = detectGreeting(question);
-      if (greetingReply && greetingReply.type && !greetingReply.hasContent) {
-        return res.json({
-          status: 'success',
-          modelCalled: false,
-          message: 'Salam terdeteksi',
-          data: {
-            answer: greetingReply.reply || 'Halo! Ada yang bisa saya bantu?',
-            aiRecommendation: greetingReply.reply || 'Halo! Ada yang bisa saya bantu?'
-          }
-        });
-      }
-
-      const moderationResult = checkModeration(question);
-      if (moderationResult && moderationResult.flagged) {
-        return res.json({
-          status: 'success',
-          modelCalled: false,
-          message: 'Pertanyaan memerlukan moderasi',
-          data: {
-            answer: moderationResult.reason || 'Pertanyaan tidak sesuai pedoman tata krama.',
-            aiRecommendation: moderationResult.reason || 'Pertanyaan tidak sesuai pedoman tata krama.'
-          }
-        });
-      }
-    }
-
     let userDoc = null;
     try {
       const uSnap = await admin.firestore().collection('pengguna').doc(requesterUid).get();
@@ -373,14 +345,59 @@ const handleAiRequest = async (req, res) => {
     } catch (_) {}
 
     const userRole = (userDoc?.role || req.user?.role || 'SISWA').toLowerCase();
-    const studentName = userDoc?.namaLengkap || userDoc?.nama || 'Siswa';
+    const studentName = userDoc?.namaLengkap || userDoc?.nama || (userRole === 'orang_tua' ? 'Bapak/Ibu' : 'Siswa');
+
+    if (question) {
+      const greetingReply = detectGreeting(question, studentName);
+      if (greetingReply && greetingReply.type && !greetingReply.hasContent) {
+        const fullGreeting = `${greetingReply.reply}, ${studentName}! Ada yang bisa saya bantu seputar nilai dan pelajaran?`;
+        return res.json({
+          status: 'success',
+          modelCalled: false,
+          message: 'Salam terdeteksi',
+          data: {
+            answer: fullGreeting,
+            aiRecommendation: fullGreeting
+          }
+        });
+      }
+
+      const moderationResult = checkModeration(question, userRole, studentName, subject, requesterUid);
+      if (moderationResult && moderationResult.flagged) {
+        const modReply = moderationResult.reply || moderationResult.reason || 'Pertanyaan tidak sesuai pedoman tata krama.';
+        return res.json({
+          status: 'success',
+          modelCalled: false,
+          message: 'Pertanyaan memerlukan moderasi',
+          data: {
+            answer: modReply,
+            aiRecommendation: modReply
+          }
+        });
+      }
+    }
 
     let targetStudentId = requesterUid;
+    let parentLinkedName = '';
+
     if (userRole === 'orang_tua' || userRole === 'parent') {
       const studentIds = userDoc?.studentIds || (userDoc?.studentId ? [userDoc.studentId] : []);
-      if (studentIds.length > 0) {
-        targetStudentId = studentIds[0];
+      if (studentIds.length === 0) {
+        const msg = `Halo ${studentName}! Akun Orang Tua Anda belum terhubung dengan data siswa. Silakan hubungi Administrator Sekolah untuk menghubungkan relasi akun anak Anda.`;
+        return res.json({
+          status: 'success',
+          modelCalled: false,
+          message: 'Relasi siswa belum terhubung',
+          data: { answer: msg, aiRecommendation: msg, averageScore: 0 }
+        });
       }
+      targetStudentId = studentIds[0];
+      try {
+        const childSnap = await admin.firestore().collection('pengguna').doc(targetStudentId).get();
+        if (childSnap.exists) {
+          parentLinkedName = childSnap.data()?.namaLengkap || childSnap.data()?.nama || 'Anak Anda';
+        }
+      } catch (_) {}
     }
 
     let gradesSnapshot = null;
@@ -396,13 +413,15 @@ const handleAiRequest = async (req, res) => {
     } catch (_) {}
 
     if (!gradesSnapshot || gradesSnapshot.empty) {
+      const displayName = userRole === 'orang_tua' ? (parentLinkedName || 'Anak Anda') : studentName;
+      const emptyMsg = `Halo ${studentName}! Belum ada data nilai terdaftar untuk ${displayName} pada mata pelajaran ${subject}. Silakan minta Guru Mapel untuk menginput nilai terlebih dahulu.`;
       return res.json({
         status: 'success',
         modelCalled: false,
         message: 'Belum ada data nilai yang cukup untuk analisis AI',
         data: {
-          answer: `Halo ${studentName}! Saya Asisten AI Scolarsia. Belum ada data nilai terdaftar untuk ${subject}. Masukkan/unggah nilai terlebih dahulu untuk analisis berbobot.`,
-          aiRecommendation: `Belum ada data nilai terdaftar untuk ${subject}. Silakan input nilai sub-materi terlebih dahulu.`,
+          answer: emptyMsg,
+          aiRecommendation: emptyMsg,
           averageScore: 0
         }
       });
@@ -412,30 +431,38 @@ const handleAiRequest = async (req, res) => {
     const validScores = gradesList.map(g => Number(g.nilaiAkhir || g.score || g.tugas || 0)).filter(s => s > 0);
 
     if (validScores.length === 0) {
+      const displayName = userRole === 'orang_tua' ? (parentLinkedName || 'Anak Anda') : studentName;
+      const emptyMsg = `Halo ${studentName}! Belum ada data nilai terdaftar untuk ${displayName} pada mata pelajaran ${subject}. Silakan minta Guru Mapel untuk menginput nilai terlebih dahulu.`;
       return res.json({
         status: 'success',
         modelCalled: false,
         message: 'Belum ada data nilai yang cukup untuk analisis AI',
         data: {
-          answer: `Halo ${studentName}! Saya Asisten AI Scolarsia. Belum ada data nilai terdaftar untuk ${subject}. Masukkan/unggah nilai terlebih dahulu untuk analisis berbobot.`,
-          aiRecommendation: `Belum ada data nilai terdaftar untuk ${subject}. Silakan input nilai sub-materi terlebih dahulu.`,
+          answer: emptyMsg,
+          aiRecommendation: emptyMsg,
           averageScore: 0
         }
       });
     }
 
     const avgScore = Math.round(validScores.reduce((a, b) => a + b, 0) / validScores.length);
+    const targetName = userRole === 'orang_tua' ? (parentLinkedName || 'Anak Anda') : studentName;
 
     const systemPrompt = `
 Kamu adalah Asisten AI Analytics Konsultan Pembelajaran Scolarsia.
-Siswa: ${studentName} (${userRole.toUpperCase()})
+Pengirim: ${studentName} (Peran: ${userRole.toUpperCase()})
+Siswa Terkait: ${targetName}
 Mata Pelajaran: ${subject}
-Rata-rata Nilai: ${avgScore}
+Rata-rata Nilai Aktual: ${avgScore}
 
-Jawaban Bahasa Indonesia, maksimal 3 kalimat, hanya berdasarkan data nilai yang diberikan, tanpa mengarang angka.
+Aturan Komunikasi:
+1. Gunakan Bahasa Indonesia yang ramah, hangat, luwes, dan suportif.
+2. Jawab secara akurat HANYA berdasarkan data nilai Rata-rata ${avgScore} pada mapel ${subject}.
+3. DILARANG MENGARANG NILAI, SUB-MATERI, ATAU FAKTA PALSU.
+4. Maksimal 3 kalimat ringkas.
 `.trim();
 
-    const userMessage = question || `Berikan rekomendasi belajar terbaru untuk ${studentName} pada mapel ${subject}.`;
+    const userMessage = question || `Berikan rekomendasi belajar terbaru untuk ${targetName} pada mapel ${subject}.`;
 
     try {
       const aiProviderRes = await callAiProvider([
