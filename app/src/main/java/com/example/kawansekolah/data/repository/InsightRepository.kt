@@ -7,8 +7,7 @@ import com.example.kawansekolah.data.model.TopicScoreDto
 import com.example.kawansekolah.domain.AccessPolicy
 import com.example.kawansekolah.domain.AiResponseValidator
 import com.example.kawansekolah.domain.StatisticsCalculator
-import kotlinx.coroutines.TimeoutCancellationException
-import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import java.net.ConnectException
 import java.net.SocketTimeoutException
 
@@ -54,12 +53,12 @@ object InsightRepository {
         )
 
         return try {
-            withTimeout(8_000L) {
+            val insightResult = withTimeoutOrNull(25_000L) {
                 val res = AiRepository.fetchAiInsight(req)
 
                 val (isValid, errorMsg) = AiResponseValidator.validateResponse(res)
                 if (!isValid) {
-                    return@withTimeout Result.failure<AiInsight>(
+                    return@withTimeoutOrNull Result.failure<AiInsight>(
                         IllegalStateException("Struktur respons AI tidak valid: $errorMsg")
                     )
                 }
@@ -79,12 +78,12 @@ object InsightRepository {
                 )
                 Result.success(insight)
             }
+
+            insightResult ?: Result.failure(IllegalStateException("Koneksi ke layanan AI Analytics mengalami timeout."))
         } catch (e: Exception) {
             val errorMsg = when (e) {
-                is TimeoutCancellationException, is SocketTimeoutException ->
-                    "Koneksi ke layanan AI Analytics mengalami timeout (8 detik)."
-                is ConnectException ->
-                    "Gagal terhubung ke server backend AI Analytics. Pastikan server aktif."
+                is SocketTimeoutException -> "Koneksi ke layanan AI Analytics mengalami timeout."
+                is ConnectException -> "Gagal terhubung ke server backend AI Analytics. Pastikan server aktif."
                 is IllegalStateException -> e.message ?: "Respons AI tidak valid."
                 else -> e.message ?: "Terjadi kendala saat menghubungi layanan AI Analytics."
             }

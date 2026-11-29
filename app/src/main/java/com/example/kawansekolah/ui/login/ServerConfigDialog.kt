@@ -193,9 +193,9 @@ fun ServerConfigDialog(
                                     return lastCause
                                 }
 
-                                val backendRes = testBackendService(hostToTest, 5000)
-                                val authRes = testSocketService(hostToTest, 9099, 5000)
-                                val firestoreRes = testSocketService(hostToTest, 8081, 5000)
+                                val backendRes = testBackendService(hostToTest, 8000)
+                                val authRes = testSocketService(hostToTest, 9099, 8000)
+                                val firestoreRes = testSocketService(hostToTest, 8081, 8000)
 
                                 val backendOk = backendRes.startsWith("OK")
                                 val authOk = authRes.startsWith("OK")
