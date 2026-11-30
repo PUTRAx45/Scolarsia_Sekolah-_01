@@ -213,6 +213,9 @@ fun MainApp(
                     userRole = userRole,
                     currentThemeMode = currentThemeMode,
                     onThemeModeChange = onThemeModeChange,
+                    onRoleChange = { newRole ->
+                        userRole = newRole
+                    },
                     onLogout = {
                         val uid = Firebase.auth.currentUser?.uid
                         isLoggedIn = false

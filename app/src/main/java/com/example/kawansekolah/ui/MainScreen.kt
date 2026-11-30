@@ -17,20 +17,25 @@ import com.example.kawansekolah.data.model.Subject
 import com.example.kawansekolah.data.model.UserRole
 import com.example.kawansekolah.data.repository.SchoolRepository
 import com.example.kawansekolah.domain.RouteGuard
-import com.example.kawansekolah.ui.ai.AiScreen
-import com.example.kawansekolah.ui.beranda.BerandaScreen
 import com.example.kawansekolah.ui.components.BottomNavigationBar
-import com.example.kawansekolah.ui.feature_insight.InsightScreen
-import com.example.kawansekolah.ui.feature_nilai.InputNilaiScreen
-import com.example.kawansekolah.ui.feature_nilai.UnggahCsvScreen
 import com.example.kawansekolah.ui.feature_notifikasi.NotificationBottomSheet
-import com.example.kawansekolah.ui.feature_statistik.StatistikScreen
-import com.example.kawansekolah.ui.feature_wali.RekapNilaiScreen
-import com.example.kawansekolah.ui.guru.GuruScreen
-import com.example.kawansekolah.ui.nilai.NilaiScreen
-import com.example.kawansekolah.ui.pelajaran.PelajaranScreen
-import com.example.kawansekolah.ui.profil.ProfilScreen
+import com.example.kawansekolah.ui.guru.GuruAiAnalyticsScreen
+import com.example.kawansekolah.ui.guru.GuruBerandaScreen
+import com.example.kawansekolah.ui.guru.GuruNilaiScreen
+import com.example.kawansekolah.ui.guru.GuruProfilScreen
+import com.example.kawansekolah.ui.orangtua.OrangTuaAiChatAnalyticsScreen
+import com.example.kawansekolah.ui.orangtua.OrangTuaBerandaScreen
+import com.example.kawansekolah.ui.orangtua.OrangTuaNilaiAnakScreen
+import com.example.kawansekolah.ui.orangtua.OrangTuaProfilScreen
+import com.example.kawansekolah.ui.siswa.SiswaAiChatAnalyticsScreen
+import com.example.kawansekolah.ui.siswa.SiswaBerandaScreen
+import com.example.kawansekolah.ui.siswa.SiswaNilaiScreen
+import com.example.kawansekolah.ui.siswa.SiswaProfilScreen
 import com.example.kawansekolah.ui.theme.ThemeMode
+import com.example.kawansekolah.ui.walikelas.WaliKelasAiAnalyticsScreen
+import com.example.kawansekolah.ui.walikelas.WaliKelasBerandaScreen
+import com.example.kawansekolah.ui.walikelas.WaliKelasProfilScreen
+import com.example.kawansekolah.ui.walikelas.WaliKelasRekapNilaiScreen
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
 import kotlinx.coroutines.delay
@@ -42,6 +47,7 @@ fun MainScreen(
     userRole: UserRole = UserRole.SISWA,
     currentThemeMode: ThemeMode = ThemeMode.SYSTEM,
     onThemeModeChange: (ThemeMode) -> Unit = {},
+    onRoleChange: (UserRole) -> Unit = {},
     onLogout: () -> Unit = {},
     initialNavigateTo: String? = null,
     onNavigateHandled: () -> Unit = {}
@@ -62,6 +68,7 @@ fun MainScreen(
     BackHandler(enabled = isBerandaRoute) {
         if (sessionManager.getLoginRole() == UserRole.ADMIN && userRole != UserRole.ADMIN) {
             sessionManager.clearViewAsRole()
+            onRoleChange(sessionManager.getUserRole())
             navController.navigate("admin_beranda") {
                 popUpTo(0) { inclusive = true }
             }
@@ -183,6 +190,14 @@ fun MainScreen(
 
     val activeUserId = Firebase.auth.currentUser?.uid ?: "user_active"
 
+    val handleBackToAdmin = {
+        sessionManager.clearViewAsRole()
+        onRoleChange(sessionManager.getUserRole())
+        navController.navigate("admin_beranda") {
+            popUpTo(0) { inclusive = true }
+        }
+    }
+
     Scaffold(
         bottomBar = {
             if (!isKeyboardOpen && selectedSubjectForDetail == null) {
@@ -199,7 +214,7 @@ fun MainScreen(
         ) {
             if (RouteGuard.isRouteAllowedForAccount(loginRole, userRole, allowedRoles, isSuperAdmin, "guru_input")) {
                 composable("guru_input") {
-                    InputNilaiScreen(
+                    com.example.kawansekolah.ui.feature_nilai.InputNilaiScreen(
                         userRole = roleString,
                         userId = activeUserId,
                         onNavigateToCsvUpload = { navController.navigate("unggah_csv") },
@@ -209,7 +224,7 @@ fun MainScreen(
             }
             if (RouteGuard.isRouteAllowedForAccount(loginRole, userRole, allowedRoles, isSuperAdmin, "unggah_csv")) {
                 composable("unggah_csv") {
-                    UnggahCsvScreen(
+                    com.example.kawansekolah.ui.feature_nilai.UnggahCsvScreen(
                         userRole = roleString,
                         userId = activeUserId,
                         onBack = { navController.popBackStack() }
@@ -218,7 +233,7 @@ fun MainScreen(
             }
             if (RouteGuard.isRouteAllowedForAccount(loginRole, userRole, allowedRoles, isSuperAdmin, "guru_dashboard")) {
                 composable("guru_dashboard") {
-                    GuruScreen(
+                    GuruNilaiScreen(
                         userName = userName,
                         grades = grades,
                         unreadCount = unreadCount,
@@ -230,7 +245,7 @@ fun MainScreen(
 
             if (RouteGuard.isRouteAllowedForAccount(loginRole, userRole, allowedRoles, isSuperAdmin, "rekap_wali")) {
                 composable("rekap_wali") {
-                    RekapNilaiScreen(
+                    WaliKelasRekapNilaiScreen(
                         userRole = roleString,
                         userId = activeUserId,
                         onNavigateToStatistik = { navController.navigate("statistik") },
@@ -240,7 +255,7 @@ fun MainScreen(
             }
             if (RouteGuard.isRouteAllowedForAccount(loginRole, userRole, allowedRoles, isSuperAdmin, "statistik")) {
                 composable("statistik") {
-                    StatistikScreen(
+                    com.example.kawansekolah.ui.feature_statistik.StatistikScreen(
                         userRole = roleString,
                         userId = activeUserId
                     )
@@ -249,37 +264,78 @@ fun MainScreen(
 
             if (RouteGuard.isRouteAllowedForAccount(loginRole, userRole, allowedRoles, isSuperAdmin, "insight_page")) {
                 composable("insight_page") {
-                    InsightScreen(
-                        userRole = roleString,
-                        userId = activeUserId
-                    )
+                    when (userRole) {
+                        UserRole.GURU -> GuruAiAnalyticsScreen(userId = activeUserId)
+                        UserRole.WALI_KELAS -> WaliKelasAiAnalyticsScreen(userId = activeUserId)
+                        else -> GuruAiAnalyticsScreen(userId = activeUserId)
+                    }
                 }
             }
 
             if (RouteGuard.isRouteAllowedForAccount(loginRole, userRole, allowedRoles, isSuperAdmin, "beranda")) {
                 composable("beranda") {
-                    BerandaScreen(
-                        navController = navController,
-                        userName = userName,
-                        userRole = userRole,
-                        subjects = subjects,
-                        tasks = tasks,
-                        unreadCount = unreadCount,
-                        isViewAsMode = sessionManager.getLoginRole() == UserRole.ADMIN && userRole != UserRole.ADMIN,
-                        viewAsRoleName = userRole.label,
-                        onBackToAdminClick = {
-                            sessionManager.clearViewAsRole()
-                            navController.navigate("admin_beranda") { popUpTo(0) { inclusive = true } }
-                        },
-                        onNotificationClick = handleNotificationClick,
-                        onToggleTask = toggleTask,
-                        onSelectSubject = { selectedSubjectForDetail = it }
-                    )
+                    val isViewAsMode = sessionManager.getLoginRole() == UserRole.ADMIN && userRole != UserRole.ADMIN
+                    val viewAsRoleName = userRole.label
+
+                    when (userRole) {
+                        UserRole.GURU -> GuruBerandaScreen(
+                            navController = navController,
+                            userName = userName,
+                            subjects = subjects,
+                            tasks = tasks,
+                            unreadCount = unreadCount,
+                            isViewAsMode = isViewAsMode,
+                            viewAsRoleName = viewAsRoleName,
+                            onBackToAdminClick = handleBackToAdmin,
+                            onNotificationClick = handleNotificationClick,
+                            onToggleTask = toggleTask,
+                            onSelectSubject = { selectedSubjectForDetail = it }
+                        )
+                        UserRole.WALI_KELAS -> WaliKelasBerandaScreen(
+                            navController = navController,
+                            userName = userName,
+                            subjects = subjects,
+                            tasks = tasks,
+                            unreadCount = unreadCount,
+                            isViewAsMode = isViewAsMode,
+                            viewAsRoleName = viewAsRoleName,
+                            onBackToAdminClick = handleBackToAdmin,
+                            onNotificationClick = handleNotificationClick,
+                            onToggleTask = toggleTask,
+                            onSelectSubject = { selectedSubjectForDetail = it }
+                        )
+                        UserRole.ORANG_TUA -> OrangTuaBerandaScreen(
+                            navController = navController,
+                            userName = userName,
+                            subjects = subjects,
+                            tasks = tasks,
+                            unreadCount = unreadCount,
+                            isViewAsMode = isViewAsMode,
+                            viewAsRoleName = viewAsRoleName,
+                            onBackToAdminClick = handleBackToAdmin,
+                            onNotificationClick = handleNotificationClick,
+                            onToggleTask = toggleTask,
+                            onSelectSubject = { selectedSubjectForDetail = it }
+                        )
+                        else -> SiswaBerandaScreen(
+                            navController = navController,
+                            userName = userName,
+                            subjects = subjects,
+                            tasks = tasks,
+                            unreadCount = unreadCount,
+                            isViewAsMode = isViewAsMode,
+                            viewAsRoleName = viewAsRoleName,
+                            onBackToAdminClick = handleBackToAdmin,
+                            onNotificationClick = handleNotificationClick,
+                            onToggleTask = toggleTask,
+                            onSelectSubject = { selectedSubjectForDetail = it }
+                        )
+                    }
                 }
             }
             if (RouteGuard.isRouteAllowedForAccount(loginRole, userRole, allowedRoles, isSuperAdmin, "pelajaran")) {
                 composable("pelajaran") {
-                    PelajaranScreen(
+                    com.example.kawansekolah.ui.pelajaran.PelajaranScreen(
                         userName = userName,
                         subjects = subjects,
                         unreadCount = unreadCount,
@@ -290,46 +346,98 @@ fun MainScreen(
             }
             if (RouteGuard.isRouteAllowedForAccount(loginRole, userRole, allowedRoles, isSuperAdmin, "ai")) {
                 composable("ai") {
-                    AiScreen(
-                        userName = userName,
-                        userRole = userRole,
-                        unreadCount = unreadCount,
-                        onNotificationClick = handleNotificationClick,
-                        onNewNotification = { newNotification ->
-                            notifications = notifications.filterNot { it.id == newNotification.id } + newNotification
-                        },
-                        onUpdateGrade = updateGrade
-                    )
+                    when (userRole) {
+                        UserRole.ORANG_TUA -> OrangTuaAiChatAnalyticsScreen(
+                            userName = userName,
+                            unreadCount = unreadCount,
+                            onNotificationClick = handleNotificationClick,
+                            onNewNotification = { newNotification ->
+                                notifications = notifications.filterNot { it.id == newNotification.id } + newNotification
+                            },
+                            onUpdateGrade = updateGrade
+                        )
+                        else -> SiswaAiChatAnalyticsScreen(
+                            userName = userName,
+                            unreadCount = unreadCount,
+                            onNotificationClick = handleNotificationClick,
+                            onNewNotification = { newNotification ->
+                                notifications = notifications.filterNot { it.id == newNotification.id } + newNotification
+                            },
+                            onUpdateGrade = updateGrade
+                        )
+                    }
                 }
             }
             if (RouteGuard.isRouteAllowedForAccount(loginRole, userRole, allowedRoles, isSuperAdmin, "nilai")) {
                 composable("nilai") {
-                    NilaiScreen(
-                        userName = userName,
-                        userRole = userRole,
-                        grades = grades,
-                        unreadCount = unreadCount,
-                        onNotificationClick = handleNotificationClick
-                    )
+                    when (userRole) {
+                        UserRole.ORANG_TUA -> OrangTuaNilaiAnakScreen(
+                            userName = userName,
+                            grades = grades,
+                            unreadCount = unreadCount,
+                            onNotificationClick = handleNotificationClick
+                        )
+                        else -> SiswaNilaiScreen(
+                            userName = userName,
+                            grades = grades,
+                            unreadCount = unreadCount,
+                            onNotificationClick = handleNotificationClick
+                        )
+                    }
                 }
             }
 
             composable("profil") {
-                ProfilScreen(
-                    userName = userName,
-                    userRole = userRole.name,
-                    userEmail = Firebase.auth.currentUser?.email ?: "user@scolarsia.sch.id",
-                    isViewAsMode = sessionManager.getLoginRole() == UserRole.ADMIN && userRole != UserRole.ADMIN,
-                    viewAsRoleName = userRole.label,
-                    onBackToAdminClick = {
-                        sessionManager.clearViewAsRole()
-                        navController.navigate("admin_beranda") { popUpTo(0) { inclusive = true } }
-                    },
-                    onLogoutClick = onLogout,
-                    onUbahKataSandiClick = { navController.navigate("ubah_kata_sandi") },
-                    onPrivasiNotifikasiClick = { navController.navigate("privasi_notifikasi") },
-                    onPerangkatSesiClick = { navController.navigate("perangkat_sesi") }
-                )
+                val isViewAsMode = sessionManager.getLoginRole() == UserRole.ADMIN && userRole != UserRole.ADMIN
+                val viewAsRoleName = userRole.label
+                val userEmail = Firebase.auth.currentUser?.email ?: "user@scolarsia.sch.id"
+
+                when (userRole) {
+                    UserRole.GURU -> GuruProfilScreen(
+                        userName = userName,
+                        userEmail = userEmail,
+                        isViewAsMode = isViewAsMode,
+                        viewAsRoleName = viewAsRoleName,
+                        onBackToAdminClick = handleBackToAdmin,
+                        onLogoutClick = onLogout,
+                        onUbahKataSandiClick = { navController.navigate("ubah_kata_sandi") },
+                        onPrivasiNotifikasiClick = { navController.navigate("privasi_notifikasi") },
+                        onPerangkatSesiClick = { navController.navigate("perangkat_sesi") }
+                    )
+                    UserRole.WALI_KELAS -> WaliKelasProfilScreen(
+                        userName = userName,
+                        userEmail = userEmail,
+                        isViewAsMode = isViewAsMode,
+                        viewAsRoleName = viewAsRoleName,
+                        onBackToAdminClick = handleBackToAdmin,
+                        onLogoutClick = onLogout,
+                        onUbahKataSandiClick = { navController.navigate("ubah_kata_sandi") },
+                        onPrivasiNotifikasiClick = { navController.navigate("privasi_notifikasi") },
+                        onPerangkatSesiClick = { navController.navigate("perangkat_sesi") }
+                    )
+                    UserRole.ORANG_TUA -> OrangTuaProfilScreen(
+                        userName = userName,
+                        userEmail = userEmail,
+                        isViewAsMode = isViewAsMode,
+                        viewAsRoleName = viewAsRoleName,
+                        onBackToAdminClick = handleBackToAdmin,
+                        onLogoutClick = onLogout,
+                        onUbahKataSandiClick = { navController.navigate("ubah_kata_sandi") },
+                        onPrivasiNotifikasiClick = { navController.navigate("privasi_notifikasi") },
+                        onPerangkatSesiClick = { navController.navigate("perangkat_sesi") }
+                    )
+                    else -> SiswaProfilScreen(
+                        userName = userName,
+                        userEmail = userEmail,
+                        isViewAsMode = isViewAsMode,
+                        viewAsRoleName = viewAsRoleName,
+                        onBackToAdminClick = handleBackToAdmin,
+                        onLogoutClick = onLogout,
+                        onUbahKataSandiClick = { navController.navigate("ubah_kata_sandi") },
+                        onPrivasiNotifikasiClick = { navController.navigate("privasi_notifikasi") },
+                        onPerangkatSesiClick = { navController.navigate("perangkat_sesi") }
+                    )
+                }
             }
             composable("ubah_kata_sandi") {
                 com.example.kawansekolah.ui.profil.UbahKataSandiScreen(onBackClick = { navController.popBackStack() })
@@ -393,6 +501,7 @@ fun MainScreen(
                         onPerangkatSesiClick = { navController.navigate("perangkat_sesi") },
                         onViewAsRole = { targetRole ->
                             sessionManager.setViewAsRole(targetRole)
+                            onRoleChange(sessionManager.getUserRole())
                             navController.navigate("beranda") { popUpTo(0) { inclusive = true } }
                         }
                     )

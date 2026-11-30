@@ -7,7 +7,8 @@ object RouteGuard {
     val adminRoutes = setOf(
         "admin_beranda", "admin_pengguna", "admin_akademik",
         "admin_penugasan_guru", "admin_profil", "admin_detail_akun",
-        "admin_daftar_akun", "admin_impor_csv"
+        "admin_daftar_akun", "admin_impor_csv", "admin_kelola_peran",
+        "admin_relasi_anak", "admin_konfigurasi_bobot", "admin_daftar_sekolah"
     )
 
     val sharedAccountRoutes = setOf(
@@ -43,7 +44,7 @@ object RouteGuard {
         }
 
         if (isSuperAdmin && loginRole == UserRole.ADMIN) {
-            return isRouteAllowedForRole(activeViewRole, route)
+            return true
         }
 
         if (!allowedRoles.contains(activeViewRole)) {
