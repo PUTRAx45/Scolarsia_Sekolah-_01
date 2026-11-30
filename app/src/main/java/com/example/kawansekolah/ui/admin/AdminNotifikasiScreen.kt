@@ -2,10 +2,9 @@ package com.example.kawansekolah.ui.admin
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.*
@@ -47,7 +46,6 @@ fun AdminNotifikasiScreen(
                 .weight(1f)
                 .padding(horizontal = 16.dp)
         ) {
-            // Filter Tabs
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -107,40 +105,50 @@ fun AdminNotifikasiScreen(
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
+            LazyColumn(
+                modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                NotificationItem(
-                    title = "Nilai kelas IX A diperbarui",
-                    message = "Bu Rani memperbarui nilai Matematika.",
-                    isUnread = true
-                )
+                item {
+                    NotificationItem(
+                        title = "Nilai kelas IX A diperbarui",
+                        message = "Bu Rani memperbarui nilai Matematika.",
+                        isUnread = true
+                    )
+                }
 
-                NotificationItem(
-                    title = "Bobot penilaian tersimpan",
-                    message = "Semester Ganjil • Total bobot 100%.",
-                    isUnread = true
-                )
+                item {
+                    NotificationItem(
+                        title = "Bobot penilaian tersimpan",
+                        message = "Semester Ganjil • Total bobot 100%.",
+                        isUnread = true
+                    )
+                }
 
-                Text(
-                    text = "Sebelumnya",
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 14.sp,
-                    modifier = Modifier.padding(top = 8.dp, bottom = 4.dp)
-                )
+                item {
+                    Text(
+                        text = "Sebelumnya",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 14.sp,
+                        modifier = Modifier.padding(top = 8.dp, bottom = 4.dp)
+                    )
+                }
 
-                NotificationItem(
-                    title = "Akun orang tua terhubung",
-                    message = "Budi Santoso ditautkan ke akun Andi.",
-                    isUnread = false
-                )
+                item {
+                    NotificationItem(
+                        title = "Akun orang tua terhubung",
+                        message = "Budi Santoso ditautkan ke akun Andi.",
+                        isUnread = false
+                    )
+                }
 
-                NotificationItem(
-                    title = "Tahun ajaran aktif",
-                    message = "Periode 2026/2027 sedang digunakan.",
-                    isUnread = false
-                )
+                item {
+                    NotificationItem(
+                        title = "Tahun ajaran aktif",
+                        message = "Periode 2026/2027 sedang digunakan.",
+                        isUnread = false
+                    )
+                }
             }
         }
     }
