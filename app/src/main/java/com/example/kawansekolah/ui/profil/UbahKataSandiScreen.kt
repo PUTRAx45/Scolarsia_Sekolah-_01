@@ -36,9 +36,7 @@ fun UbahKataSandiScreen(
     val currentEmail = currentAuthUser?.email ?: ""
     val demoInfo = remember(currentEmail) { DemoAccounts.getDemoAccountInfo(currentEmail) }
 
-    val defaultCurrentPass = demoInfo?.password ?: "1a2b3c4d"
-
-    var oldPass by remember(currentEmail) { mutableStateOf(defaultCurrentPass) }
+    var oldPass by remember { mutableStateOf("") }
     var newPass by remember { mutableStateOf("") }
     var confirmPass by remember { mutableStateOf("") }
 
@@ -194,6 +192,11 @@ fun UbahKataSandiScreen(
                     return@Button
                 }
 
+                if (demoInfo != null && oldPass != demoInfo.password) {
+                    errorMessage = "Kata sandi saat ini tidak sesuai."
+                    return@Button
+                }
+
                 val hasValidLength = newPass.length >= 8
                 val hasDigit = newPass.any { it.isDigit() }
                 val hasLetter = newPass.any { it.isLetter() }
@@ -214,16 +217,18 @@ fun UbahKataSandiScreen(
                         if (currentAuthUser != null) {
                             currentAuthUser.updatePassword(newPass).await()
                         }
-                        DemoAccounts.updateDemoPassword(currentEmail, newPass)
+                        if (currentEmail.isNotBlank()) {
+                            DemoAccounts.updateDemoPassword(currentEmail, newPass)
+                        }
                         isSuccess = true
-                        oldPass = newPass
+                        oldPass = ""
                         newPass = ""
                         confirmPass = ""
                     } catch (e: Exception) {
-                        if (demoInfo != null) {
+                        if (demoInfo != null && currentEmail.isNotBlank()) {
                             DemoAccounts.updateDemoPassword(currentEmail, newPass)
                             isSuccess = true
-                            oldPass = newPass
+                            oldPass = ""
                             newPass = ""
                             confirmPass = ""
                         } else {
