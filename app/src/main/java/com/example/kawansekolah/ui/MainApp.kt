@@ -29,7 +29,24 @@ import com.example.kawansekolah.utils.UserSessionManager
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+
+fun parseRoleFromProfile(roleStr: String): UserRole {
+    val clean = roleStr.trim().uppercase()
+    return when (clean) {
+        "ADMIN", "ADMINISTRATOR" -> UserRole.ADMIN
+        "GURU", "TEACHER", "GURU_MAPEL" -> UserRole.GURU
+        "WALI_KELAS", "HOMEROOM_TEACHER" -> UserRole.WALI_KELAS
+        "ORANG_TUA", "PARENT" -> UserRole.ORANG_TUA
+        "SISWA", "STUDENT" -> UserRole.SISWA
+        else -> {
+            try { UserRole.valueOf(clean) } catch (_: Exception) { UserRole.SISWA }
+        }
+    }
+}
 
 @Composable
 fun MainApp(
@@ -48,7 +65,7 @@ fun MainApp(
     var showSplash by remember { mutableStateOf(true) }
     var selectedRoleForLogin by remember { mutableStateOf<UserRole?>(null) }
 
-    var isLoggedIn by remember { mutableStateOf(sessionManager.isLoggedIn() || Firebase.auth.currentUser != null) }
+    var isLoggedIn by remember { mutableStateOf(sessionManager.isLoggedIn()) }
     var userDisplayName by remember { mutableStateOf(sessionManager.getUserName()) }
     var userRole by remember { mutableStateOf(sessionManager.getUserRole()) }
 
@@ -65,39 +82,76 @@ fun MainApp(
                     val profile = AuthRepository.getUserProfile(currentUser.uid)
                     if (profile != null) {
                         val name = profile.name.ifBlank { "Pengguna" }
-                        val role = sessionManager.getUserRole()
-                        val loginRoleStr = profile.role.uppercase()
+                        val primaryRole = parseRoleFromProfile(profile.role)
+
                         val allowedRoles = profile.roles.mapNotNull {
-                            try { UserRole.valueOf(it.uppercase()) } catch (e: Exception) { null }
+                            try { parseRoleFromProfile(it) } catch (_: Exception) { null }
                         }
+
                         sessionManager.saveAllowedRoles(allowedRoles)
 
+                        val viewRole = if (profile.isSuperAdmin && primaryRole == UserRole.ADMIN) {
+                            val savedViewRole = sessionManager.getUserRole()
+                            if (savedViewRole != UserRole.ADMIN) savedViewRole else UserRole.ADMIN
+                        } else {
+                            primaryRole
+                        }
+
+                        sessionManager.saveSession(name, primaryRole, isSuperAdmin = profile.isSuperAdmin)
+                        sessionManager.setViewAsRole(viewRole)
+
                         userDisplayName = name
-                        userRole = role
-                        sessionManager.saveSession(name, UserRole.valueOf(loginRoleStr), isSuperAdmin = profile.isSuperAdmin)
-                        sessionManager.setViewAsRole(role)
+                        userRole = viewRole
                         isLoggedIn = true
-                        Log.i("ScolarsiaAuth", "Sesi dipulihkan dari Firestore. UID: ${profile.uid}, LoginRole: $loginRoleStr, ViewRole: ${role.name}, Name: $name")
+                        Log.i("ScolarsiaAuth", "Sesi dipulihkan dari Firestore. UID: ${profile.uid}, LoginRole: ${primaryRole.name}, ViewRole: ${viewRole.name}, Name: $name")
                     } else {
-                        Log.w("ScolarsiaAuth", "Dokumen profil tidak ditemukan pada server untuk UID: ${currentUser.uid}")
-                        sessionRestoreError = "Dokumen profil tidak ditemukan pada server."
+                        Log.w("ScolarsiaAuth", "Dokumen profil tidak ditemukan pada server untuk UID: ${currentUser.uid}. Membersihkan sesi usang.")
+                        Firebase.auth.signOut()
+                        sessionManager.clearSession()
+                        AuthRepository.clearCache()
+                        isLoggedIn = false
+                        selectedRoleForLogin = null
+                        userDisplayName = "Pengguna"
+                        userRole = UserRole.SISWA
                     }
                 } catch (e: Exception) {
                     Log.e("ScolarsiaAuth", "Gagal membaca profil dari Firestore: ${e.message}")
-                    sessionRestoreError = "Gagal memuat profil pengguna dari server. Periksa koneksi internet."
+                    if (sessionManager.isLoggedIn()) {
+                        isLoggedIn = true
+                        userDisplayName = sessionManager.getUserName()
+                        userRole = sessionManager.getUserRole()
+                    } else {
+                        sessionRestoreError = "Gagal memuat profil pengguna dari server. Periksa koneksi internet."
+                    }
                 } finally {
                     isRestoringSession = false
                 }
             }
+        } else {
+            isLoggedIn = false
         }
     }
 
     LaunchedEffect(Unit) {
-        FirebaseEmulatorHelper.setupEmulators(context)
-        coroutineScope.launch(Dispatchers.IO) {
-            SeedDataHelper.seedDatabase()
+        launch {
+            try {
+                delay(2500L)
+            } finally {
+                showSplash = false
+            }
         }
-        restoreSession()
+
+        launch(Dispatchers.IO) {
+            try {
+                withTimeoutOrNull(3000L) {
+                    FirebaseEmulatorHelper.setupEmulators(context)
+                    SeedDataHelper.seedDatabase()
+                }
+            } catch (e: Exception) {
+                Log.w("ScolarsiaNet", "Inisialisasi emulator exception: ${e.message}")
+            }
+            restoreSession()
+        }
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
@@ -189,7 +243,7 @@ fun MainApp(
                             val role = user.userRole
 
                             val allowedRoles = user.roles.mapNotNull {
-                                try { UserRole.valueOf(it.uppercase()) } catch (e: Exception) { null }
+                                try { parseRoleFromProfile(it) } catch (_: Exception) { null }
                             }
 
                             sessionManager.saveAllowedRoles(allowedRoles)
@@ -213,6 +267,9 @@ fun MainApp(
                     userRole = userRole,
                     currentThemeMode = currentThemeMode,
                     onThemeModeChange = onThemeModeChange,
+                    onRoleChange = { newRole ->
+                        userRole = newRole
+                    },
                     onLogout = {
                         val uid = Firebase.auth.currentUser?.uid
                         isLoggedIn = false
