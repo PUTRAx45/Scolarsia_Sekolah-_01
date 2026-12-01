@@ -62,14 +62,22 @@ object FirebaseEmulatorHelper {
             return
         }
 
+        if (isPhysicalDevice() && overrideHost == null) {
+            val savedHost = DevHost.getSavedDynamicHost(context)
+            if (savedHost.isBlank()) {
+                Log.w("ScolarsiaNet", "⚠️ HP FISIK DETECTED (${Build.MANUFACTURER} ${Build.MODEL}): Menggunakan Cloud Firebase bawaan.")
+                isEmulatorConfigured = true
+                return
+            }
+        }
+
         val (host, hostSource) = if (overrideHost != null) Pair(overrideHost, "Override Dialog") else DevHost.getHostWithSource(context)
         val targetHost = host.trim().ifBlank {
             if (isPhysicalDevice()) "" else "10.0.2.2"
         }
 
-        if (isPhysicalDevice() && targetHost.isBlank()) {
-            Log.w("ScolarsiaNet", "⚠️ HP FISIK DETECTED (${Build.MANUFACTURER} ${Build.MODEL}): Alamat server belum diatur. Gunakan dialog Alamat Server (ikon ⚙️ di layar login).")
-            Log.i("ScolarsiaNet", "Auth -> (kosong):9099, Firestore -> (kosong):8081, Backend -> (kosong):3000, emulatorApplied=false (Source: $hostSource)")
+        if (targetHost.isBlank()) {
+            isEmulatorConfigured = true
             return
         }
 
