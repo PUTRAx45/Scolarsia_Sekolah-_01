@@ -70,14 +70,14 @@ fun UnggahCsvScreen(
     var isError by remember { mutableStateOf(false) }
 
     val filePickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.GetContent()
+        contract = ActivityResultContracts.OpenDocument()
     ) { uri ->
         if (uri != null) {
             try {
                 context.contentResolver.openInputStream(uri)?.use { stream ->
                     val text = stream.bufferedReader(Charsets.UTF_8).use { it.readText() }
                     csvInputText = text.replace("\uFEFF", "").replace("\uFFFE", "").replace("\r", "")
-                    statusMessage = "✅ Berkas CSV berhasil dibaca. Silakan periksa hasil validasi baris."
+                    statusMessage = "✅ Berkas .CSV berhasil dibaca. Silakan periksa hasil validasi baris di bawah."
                     isError = false
                 }
             } catch (_: OutOfMemoryError) {
@@ -288,17 +288,23 @@ fun UnggahCsvScreen(
                         OutlinedButton(
                             onClick = {
                                 try {
-                                    filePickerLauncher.launch("*/*")
-                                } catch (e: Exception) {
-                                    statusMessage = "❌ Gagal membuka pemilih berkas: ${e.message}"
-                                    isError = true
+                                    filePickerLauncher.launch(arrayOf("*/*"))
+                                } catch (_: Exception) {
+                                    try {
+                                        filePickerLauncher.launch(arrayOf("text/*", "text/csv"))
+                                    } catch (e2: Exception) {
+                                        statusMessage = "❌ Gagal membuka pemilih berkas: ${e2.message}"
+                                        isError = true
+                                    }
                                 }
                             },
-                            modifier = Modifier.fillMaxWidth()
+                            enabled = canUpload,
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(12.dp)
                         ) {
                             Icon(Icons.Default.FileOpen, contentDescription = null)
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text("Pilih File .CSV")
+                            Text("Pilih File .CSV", fontWeight = FontWeight.Bold)
                         }
 
                         OutlinedTextField(
