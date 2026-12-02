@@ -298,7 +298,7 @@ fun UnggahCsvScreen(
                         ) {
                             Icon(Icons.Default.FileOpen, contentDescription = null)
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text("Pilih File .CSV dari HP")
+                            Text("Pilih File .CSV")
                         }
 
                         OutlinedTextField(
