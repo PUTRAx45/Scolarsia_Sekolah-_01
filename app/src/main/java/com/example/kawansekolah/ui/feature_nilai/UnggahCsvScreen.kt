@@ -1,5 +1,8 @@
 package com.example.kawansekolah.ui.feature_nilai
 
+import android.content.Context
+import android.net.Uri
+import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -30,6 +33,29 @@ import com.example.kawansekolah.data.repository.ScoreRepository
 import com.example.kawansekolah.domain.AccessPolicy
 import com.example.kawansekolah.domain.ScoreValidator
 import kotlinx.coroutines.launch
+import java.io.IOException
+
+enum class CsvSourceType {
+    DEMO,
+    FILE
+}
+
+private fun getFileNameFromUri(context: Context, uri: Uri): String? {
+    return try {
+        var name: String? = null
+        if (uri.scheme == "content") {
+            context.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+                val nameIndex = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                if (nameIndex != -1 && cursor.moveToFirst()) {
+                    name = cursor.getString(nameIndex)
+                }
+            }
+        }
+        name ?: uri.path?.substringAfterLast('/')
+    } catch (_: Exception) {
+        null
+    }
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -66,27 +92,43 @@ fun UnggahCsvScreen(
     val canUpload = AccessPolicy.canUploadCsv(userRole, userId, assignedTeacherId)
 
     var csvInputText by remember { mutableStateOf("") }
+    var sumberData by remember { mutableStateOf(CsvSourceType.DEMO) }
+    var loadedFileName by remember { mutableStateOf("") }
+
     var statusMessage by remember { mutableStateOf("") }
     var isError by remember { mutableStateOf(false) }
 
-    val filePickerLauncher = rememberLauncherForActivityResult(
+    val csvPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
-    ) { uri ->
-        if (uri != null) {
-            try {
-                context.contentResolver.openInputStream(uri)?.use { stream ->
-                    val text = stream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-                    csvInputText = text.replace("\uFEFF", "").replace("\uFFFE", "").replace("\r", "")
-                    statusMessage = "✅ Berkas .CSV berhasil dibaca. Silakan periksa hasil validasi baris di bawah."
-                    isError = false
-                }
-            } catch (_: OutOfMemoryError) {
-                statusMessage = "❌ Ukuran berkas CSV terlalu besar."
-                isError = true
-            } catch (e: Exception) {
-                statusMessage = "❌ Gagal membaca berkas CSV: ${e.message}"
+    ) { uri: Uri? ->
+        if (uri == null) return@rememberLauncherForActivityResult
+
+        try {
+            val name = getFileNameFromUri(context, uri) ?: "berkas_nilai.csv"
+            context.contentResolver.openInputStream(uri)?.use { stream ->
+                val text = stream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+                val cleanText = text.replace("\uFEFF", "").replace("\uFFFE", "").replace("\r", "")
+                csvInputText = cleanText
+                sumberData = CsvSourceType.FILE
+                loadedFileName = name
+                statusMessage = "✅ Berkas CSV '$name' berhasil dibaca."
+                isError = false
+            } ?: run {
+                statusMessage = "❌ Aliran berkas dari penyimpan HP tidak dapat dibuka."
                 isError = true
             }
+        } catch (_: OutOfMemoryError) {
+            statusMessage = "❌ Ukuran berkas CSV terlalu besar."
+            isError = true
+        } catch (e: SecurityException) {
+            statusMessage = "❌ Izin membaca berkas ditolak: ${e.message}"
+            isError = true
+        } catch (e: IOException) {
+            statusMessage = "❌ Gagal membaca isi berkas CSV: ${e.message}"
+            isError = true
+        } catch (e: Exception) {
+            statusMessage = "❌ Gagal memproses berkas CSV: ${e.message}"
+            isError = true
         }
     }
 
@@ -288,17 +330,15 @@ fun UnggahCsvScreen(
                         OutlinedButton(
                             onClick = {
                                 try {
-                                    filePickerLauncher.launch(arrayOf("*/*"))
-                                } catch (_: Exception) {
-                                    try {
-                                        filePickerLauncher.launch(arrayOf("text/*", "text/csv"))
-                                    } catch (e2: Exception) {
-                                        statusMessage = "❌ Gagal membuka pemilih berkas: ${e2.message}"
-                                        isError = true
-                                    }
+                                    csvPickerLauncher.launch(
+                                        arrayOf("text/csv", "text/comma-separated-values", "application/csv", "application/vnd.ms-excel", "text/plain", "*/*")
+                                    )
+                                } catch (e: Exception) {
+                                    statusMessage = "❌ Gagal membuka pemilih berkas HP: ${e.message}"
+                                    isError = true
                                 }
                             },
-                            enabled = true,
+                            enabled = canUpload,
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(12.dp)
                         ) {
@@ -307,9 +347,22 @@ fun UnggahCsvScreen(
                             Text("Pilih File .CSV", fontWeight = FontWeight.Bold)
                         }
 
+                        if (sumberData == CsvSourceType.FILE && loadedFileName.isNotBlank()) {
+                            Text(
+                                text = "📄 Berkas Terpilih: $loadedFileName",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+
                         OutlinedTextField(
                             value = csvInputText,
-                            onValueChange = { csvInputText = it },
+                            onValueChange = {
+                                csvInputText = it
+                                sumberData = CsvSourceType.FILE
+                                loadedFileName = "Teks Tempel Manual"
+                            },
                             placeholder = { Text("ID/NIS, Nama, Nilai, Jenis") },
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -327,11 +380,15 @@ fun UnggahCsvScreen(
                 ) {
                     AssistChip(
                         onClick = {
+                            sumberData = CsvSourceType.DEMO
+                            loadedFileName = "contoh_valid.csv"
                             csvInputText = """
                             std_1, Ahmad Budi, 90.0, KUIS_HARIAN
                             std_2, Siti Rahma, 85.5, KARAKTER
                             std_3, Budi Pratama, 88.0, KUIS_HARIAN
                             """.trimIndent()
+                            statusMessage = "ℹ️ Mode Contoh Demo: Data valid hanya untuk simulasi uji pratinjau baris."
+                            isError = false
                         },
                         label = { Text("Contoh CSV Valid") },
                         modifier = Modifier.weight(1f)
@@ -339,10 +396,14 @@ fun UnggahCsvScreen(
 
                     AssistChip(
                         onClick = {
+                            sumberData = CsvSourceType.DEMO
+                            loadedFileName = "contoh_error.csv"
                             csvInputText = """
                             std_1, Ahmad Budi, 120.0, KUIS_HARIAN
                             std_2, Siti Rahma, -10.0, SALAH
                             """.trimIndent()
+                            statusMessage = "ℹ️ Mode Contoh Demo: Data error hanya untuk simulasi uji pratinjau baris."
+                            isError = false
                         },
                         label = { Text("Contoh CSV Error") },
                         modifier = Modifier.weight(1f)
@@ -393,50 +454,76 @@ fun UnggahCsvScreen(
             }
 
             item {
-                Button(
-                    onClick = {
-                        statusMessage = ""
-                        isError = false
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Button(
+                        onClick = {
+                            statusMessage = ""
+                            isError = false
 
-                        if (validRows.isEmpty()) {
-                            isError = true
-                            statusMessage = "❌ Tidak ada baris CSV yang valid untuk diunggah."
-                            return@Button
-                        }
-
-                        val scoresToSave = validRows.map { row ->
-                            Score(
-                                studentId = row.studentId,
-                                studentName = row.studentName,
-                                teacherId = userId,
-                                subjectId = selectedSubject.id,
-                                classId = selectedClass.id,
-                                competenceId = selectedKompetensi.id,
-                                periodId = selectedPeriode.id,
-                                scoreType = row.scoreType,
-                                scoreValue = row.score
-                            )
-                        }
-
-                        coroutineScope.launch {
-                            val res = ScoreRepository.saveScoresBatch(userRole, userId, assignedTeacherId, scoresToSave)
-                            if (res.isSuccess) {
-                                statusMessage = "✅ Berhasil mengunggah ${res.getOrNull()} baris nilai valid ke ${selectedClass.name} (${selectedSubject.name})!"
-                            } else {
+                            if (!canUpload) {
                                 isError = true
-                                statusMessage = "❌ ${res.exceptionOrNull()?.message}"
+                                statusMessage = "❌ Akses ditolak: Hanya Guru Mapel bersangkutan yang dapat mengunggah file nilai."
+                                return@Button
                             }
-                        }
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(50.dp),
-                    shape = RoundedCornerShape(25.dp),
-                    enabled = validRows.isNotEmpty()
-                ) {
-                    Icon(Icons.Default.Upload, contentDescription = null)
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("Proses & Unggah Baris Valid (${validRows.size})", fontWeight = FontWeight.Bold)
+
+                            if (sumberData == CsvSourceType.DEMO) {
+                                isError = true
+                                statusMessage = "ℹ️ Data CONTOH hanya untuk simulasi. Silakan pilih berkas CSV fisik HP untuk memproses unggah nilai."
+                                return@Button
+                            }
+
+                            if (validRows.isEmpty()) {
+                                isError = true
+                                statusMessage = "❌ Tidak ada baris CSV yang valid untuk diunggah."
+                                return@Button
+                            }
+
+                            val scoresToSave = validRows.map { row ->
+                                Score(
+                                    studentId = row.studentId,
+                                    studentName = row.studentName,
+                                    teacherId = userId,
+                                    subjectId = selectedSubject.id,
+                                    classId = selectedClass.id,
+                                    competenceId = selectedKompetensi.id,
+                                    periodId = selectedPeriode.id,
+                                    scoreType = row.scoreType,
+                                    scoreValue = row.score
+                                )
+                            }
+
+                            coroutineScope.launch {
+                                val res = ScoreRepository.saveScoresBatch(userRole, userId, assignedTeacherId, scoresToSave)
+                                if (res.isSuccess) {
+                                    val count = res.getOrNull() ?: 0
+                                    val skipped = invalidRows.size
+                                    statusMessage = "✅ $count baris berhasil diunggah ke ${selectedClass.name} (${selectedSubject.name}), $skipped baris dilewati."
+                                } else {
+                                    isError = true
+                                    statusMessage = "❌ ${res.exceptionOrNull()?.message}"
+                                }
+                            }
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(50.dp),
+                        shape = RoundedCornerShape(25.dp),
+                        enabled = validRows.isNotEmpty() && canUpload && sumberData == CsvSourceType.FILE
+                    ) {
+                        Icon(Icons.Default.Upload, contentDescription = null)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Proses & Unggah Baris Valid (${validRows.size})", fontWeight = FontWeight.Bold)
+                    }
+
+                    if (sumberData == CsvSourceType.DEMO) {
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = "(Tombol unggah hanya aktif untuk berkas CSV fisik)",
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.align(Alignment.CenterHorizontally)
+                        )
+                    }
                 }
             }
 
