@@ -62,46 +62,32 @@ object FirebaseEmulatorHelper {
             return
         }
 
-        if (isPhysicalDevice() && overrideHost == null) {
-            val savedHost = DevHost.getSavedDynamicHost(context)
-            if (savedHost.isBlank()) {
-                Log.w("ScolarsiaNet", "⚠️ HP FISIK DETECTED (${Build.MANUFACTURER} ${Build.MODEL}): Menggunakan Cloud Firebase bawaan.")
-                isEmulatorConfigured = true
-                return
-            }
-        }
-
         val (host, hostSource) = if (overrideHost != null) Pair(overrideHost, "Override Dialog") else DevHost.getHostWithSource(context)
         val targetHost = host.trim().ifBlank {
-            if (isPhysicalDevice()) "" else "10.0.2.2"
-        }
-
-        if (targetHost.isBlank()) {
-            isEmulatorConfigured = true
-            return
+            if (isPhysicalDevice()) "127.0.0.1" else "10.0.2.2"
         }
 
         try {
             val activeProjectId = try { FirebaseApp.getInstance().options.projectId } catch (_: Exception) { "Unknown" }
 
             try {
+                Firebase.auth.useEmulator(targetHost, 9099)
+            } catch (e: Exception) {
+                Log.w("ScolarsiaNet", "Auth emulator setup exception: ${e.message}")
+            }
+
+            try {
                 Firebase.firestore.firestoreSettings = firestoreSettings {
                     setLocalCacheSettings(memoryCacheSettings { })
                 }
             } catch (e: Exception) {
-                Log.w("ScolarsiaNet", "Firestore settings already applied: ${e.message}")
+                Log.w("ScolarsiaNet", "Firestore settings setup exception: ${e.message}")
             }
 
             try {
                 Firebase.firestore.useEmulator(targetHost, 8081)
             } catch (e: Exception) {
-                Log.w("ScolarsiaNet", "Firestore emulator already set: ${e.message}")
-            }
-
-            try {
-                Firebase.auth.useEmulator(targetHost, 9099)
-            } catch (e: Exception) {
-                Log.w("ScolarsiaNet", "Auth emulator already set: ${e.message}")
+                Log.w("ScolarsiaNet", "Firestore emulator setup exception: ${e.message}")
             }
 
             isEmulatorConfigured = true

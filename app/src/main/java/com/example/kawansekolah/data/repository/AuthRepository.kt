@@ -184,14 +184,20 @@ object AuthRepository {
                 userProfile
             }
         } catch (e: TimeoutCancellationException) {
-            throw IllegalStateException("Koneksi ke server autentikasi melebihi batas waktu 12 detik (Timeout).")
+            throw IllegalStateException("Koneksi ke server autentikasi melebihi batas waktu 12 detik (Timeout). Periksa koneksi internet / emulator.")
         } catch (e: FirebaseAuthInvalidCredentialsException) {
-            throw IllegalArgumentException("Kata sandi yang Anda masukkan salah.")
+            throw IllegalArgumentException("Kata sandi yang Anda masukkan salah. Silakan periksa kembali.")
         } catch (e: FirebaseAuthInvalidUserException) {
             throw IllegalArgumentException("Akun tidak ditemukan. Periksa kembali email / NISN Anda.")
         } catch (e: FirebaseAuthException) {
+            if (e.message?.contains("CONFIGURATION_NOT_FOUND", ignoreCase = true) == true) {
+                throw IllegalArgumentException("Server autentikasi Firebase Emulator (port 9099) belum aktif. Pastikan emulator Firebase berjalan atau konfigurasikan Alamat Server via tombol ⚙️.")
+            }
             throw IllegalArgumentException("Gagal autentikasi Firebase Auth (${e.errorCode}): ${e.message}")
         } catch (e: Exception) {
+            if (e.message?.contains("CONFIGURATION_NOT_FOUND", ignoreCase = true) == true) {
+                throw IllegalArgumentException("Server autentikasi Firebase Emulator (port 9099) belum aktif. Pastikan emulator Firebase berjalan atau konfigurasikan Alamat Server via tombol ⚙️.")
+            }
             throw IllegalStateException(e.message ?: "Terjadi kesalahan saat masuk.")
         }
     }
