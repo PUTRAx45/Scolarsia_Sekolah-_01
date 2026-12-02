@@ -17,7 +17,7 @@ object ScoreValidator {
     }
 
     fun parseScoreInput(input: String): Pair<Boolean, Double?> {
-        val clean = input.trim().replace(",", ".")
+        val clean = input.trim().replace("\uFEFF", "").replace(",", ".")
         val score = clean.toDoubleOrNull()
         return if (score != null && validateScore(score)) {
             Pair(true, score)
@@ -27,7 +27,7 @@ object ScoreValidator {
     }
 
     fun parseCsvRow(lineNumber: Int, line: String): CsvParseResult {
-        val trimmed = line.trim()
+        val trimmed = line.trim().replace("\uFEFF", "").replace("\uFFFE", "")
         if (trimmed.isBlank() || trimmed.startsWith("#")) {
             return CsvParseResult(
                 lineNumber = lineNumber,
@@ -41,7 +41,7 @@ object ScoreValidator {
         }
 
         val delimiter = if (trimmed.contains(";")) ";" else ","
-        val tokens = trimmed.split(delimiter).map { it.trim() }
+        val tokens = trimmed.split(delimiter).map { it.trim().removeSurrounding("\"") }
 
         if (tokens.size < 3) {
             return CsvParseResult(
@@ -115,7 +115,8 @@ object ScoreValidator {
     }
 
     fun validateCsvContent(csvContent: String): List<CsvParseResult> {
-        val lines = csvContent.lines()
+        val cleanContent = csvContent.replace("\uFEFF", "").replace("\uFFFE", "").replace("\r", "")
+        val lines = cleanContent.lines()
         val results = mutableListOf<CsvParseResult>()
 
         lines.forEachIndexed { index, line ->

@@ -45,10 +45,10 @@ fun UnggahCsvScreen(
     val subjectsList = remember { ScoreRepository.getDummySubjectsList() }
     val periodeList = remember { ScoreRepository.getDummyPeriodeList() }
 
-    val defaultClass = Kelas("cls_9a", "9-A", "SMP")
+    val defaultClass = Kelas("cls_9a", "Kelas 9-A", "guru_wali_01", "SMP", 9)
     val defaultSubject = SubjectEntity("subj_matematika_9", "guru_smp_01", "Matematika", "SMP", 9)
     val defaultPeriode = Periode("per_1", "Semester Ganjil 2026/2027", "Ganjil", "2026/2027")
-    val defaultKompetensi = Kompetensi("komp_1", "subj_matematika_9", "3.1", "Aritmatika")
+    val defaultKompetensi = Kompetensi("komp_1", "subj_matematika_9", "3.1", "Aritmatika & Aljabar")
 
     var selectedClass by remember { mutableStateOf(kelasList.firstOrNull() ?: defaultClass) }
     var selectedSubject by remember { mutableStateOf(subjectsList.firstOrNull() ?: defaultSubject) }
@@ -73,16 +73,13 @@ fun UnggahCsvScreen(
         if (uri != null) {
             try {
                 context.contentResolver.openInputStream(uri)?.use { stream ->
-                    val reader = stream.bufferedReader()
-                    val charArray = CharArray(100000)
-                    val count = reader.read(charArray, 0, 100000)
-                    if (count > 0) {
-                        csvInputText = String(charArray, 0, count)
-                    }
+                    val text = stream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+                    csvInputText = text.replace("\uFEFF", "").replace("\uFFFE", "").replace("\r", "")
                 }
             } catch (_: OutOfMemoryError) {
                 csvInputText = "Error: Ukuran file terlalu besar."
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                csvInputText = "Error: Gagal membaca berkas CSV (${e.message})."
             }
         }
     }
@@ -283,7 +280,7 @@ fun UnggahCsvScreen(
                 ) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("Pilih Berkas CSV / Tempel Teks Nilai:", fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                        Text("Format: studentId, studentName, score, scoreType (KUIS_HARIAN / KARAKTER)", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("Format: ID/NIS, Nama Siswa, Nilai, JenisNilai (KUIS_HARIAN / KARAKTER)", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
                         OutlinedButton(
                             onClick = { filePickerLauncher.launch(arrayOf("text/*", "text/csv", "*/*")) },
@@ -297,6 +294,7 @@ fun UnggahCsvScreen(
                         OutlinedTextField(
                             value = csvInputText,
                             onValueChange = { csvInputText = it },
+                            placeholder = { Text("ID/NIS, Nama, Nilai, Jenis") },
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(140.dp),
@@ -315,7 +313,8 @@ fun UnggahCsvScreen(
                         onClick = {
                             csvInputText = """
                             std_1, Ahmad Budi, 90.0, KUIS_HARIAN
-                            std_2, Siti Rahma, 85.0, KARAKTER
+                            std_2, Siti Rahma, 85.5, KARAKTER
+                            std_3, Budi Pratama, 88.0, KUIS_HARIAN
                             """.trimIndent()
                         },
                         label = { Text("Contoh CSV Valid") },
@@ -412,7 +411,7 @@ fun UnggahCsvScreen(
                         coroutineScope.launch {
                             val res = ScoreRepository.saveScoresBatch(userRole, userId, assignedTeacherId, scoresToSave)
                             if (res.isSuccess) {
-                                statusMessage = "✅ Berhasil mengunggah ${res.getOrNull()} baris nilai valid!"
+                                statusMessage = "✅ Berhasil mengunggah ${res.getOrNull()} baris nilai valid ke ${selectedClass.name} (${selectedSubject.name})!"
                             } else {
                                 isError = true
                                 statusMessage = "❌ ${res.exceptionOrNull()?.message}"
