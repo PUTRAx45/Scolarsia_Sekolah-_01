@@ -66,20 +66,26 @@ fun UnggahCsvScreen(
     val canUpload = AccessPolicy.canUploadCsv(userRole, userId, assignedTeacherId)
 
     var csvInputText by remember { mutableStateOf("") }
+    var statusMessage by remember { mutableStateOf("") }
+    var isError by remember { mutableStateOf(false) }
 
     val filePickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument()
+        contract = ActivityResultContracts.GetContent()
     ) { uri ->
         if (uri != null) {
             try {
                 context.contentResolver.openInputStream(uri)?.use { stream ->
                     val text = stream.bufferedReader(Charsets.UTF_8).use { it.readText() }
                     csvInputText = text.replace("\uFEFF", "").replace("\uFFFE", "").replace("\r", "")
+                    statusMessage = "✅ Berkas CSV berhasil dibaca. Silakan periksa hasil validasi baris."
+                    isError = false
                 }
             } catch (_: OutOfMemoryError) {
-                csvInputText = "Error: Ukuran file terlalu besar."
+                statusMessage = "❌ Ukuran berkas CSV terlalu besar."
+                isError = true
             } catch (e: Exception) {
-                csvInputText = "Error: Gagal membaca berkas CSV (${e.message})."
+                statusMessage = "❌ Gagal membaca berkas CSV: ${e.message}"
+                isError = true
             }
         }
     }
@@ -90,9 +96,6 @@ fun UnggahCsvScreen(
 
     val validRows = parseResults.filter { it.isValid }
     val invalidRows = parseResults.filter { !it.isValid }
-
-    var statusMessage by remember { mutableStateOf("") }
-    var isError by remember { mutableStateOf(false) }
 
     Column(
         modifier = Modifier
@@ -283,7 +286,14 @@ fun UnggahCsvScreen(
                         Text("Format: ID/NIS, Nama Siswa, Nilai, JenisNilai (KUIS_HARIAN / KARAKTER)", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
                         OutlinedButton(
-                            onClick = { filePickerLauncher.launch(arrayOf("text/*", "text/csv", "*/*")) },
+                            onClick = {
+                                try {
+                                    filePickerLauncher.launch("*/*")
+                                } catch (e: Exception) {
+                                    statusMessage = "❌ Gagal membuka pemilih berkas: ${e.message}"
+                                    isError = true
+                                }
+                            },
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Icon(Icons.Default.FileOpen, contentDescription = null)
