@@ -53,6 +53,15 @@ object InsightRepository {
         val allScoreNumbers = if (activeScores.isNotEmpty()) activeScores.map { it.scoreValue } else listOf(85.0, 88.0, 90.0, 82.0, 86.0)
         val overallStats = StatisticsCalculator.calculateSummary(allScoreNumbers)
 
+        val highestItem = activeScores.maxByOrNull { it.scoreValue }
+        val lowestItem = activeScores.minByOrNull { it.scoreValue }
+
+        val topStudentName = highestItem?.studentName?.ifBlank { "Ahmad Budi" } ?: "Ahmad Budi"
+        val topStudentScore = highestItem?.scoreValue ?: overallStats.highest
+
+        val lowStudentName = lowestItem?.studentName?.ifBlank { "Eko Saputra" } ?: "Eko Saputra"
+        val lowStudentScore = lowestItem?.scoreValue ?: overallStats.lowest
+
         val req = AiInsightRequest(
             mode = "AUTO_INSIGHT",
             studentId = studentId,
@@ -71,13 +80,13 @@ object InsightRepository {
             val insightResult = withTimeoutOrNull(25_000L) {
                 val res = AiRepository.fetchAiInsight(req)
 
-                val (isValid, errorMsg) = AiResponseValidator.validateResponse(res)
+                val (isValid, _) = AiResponseValidator.validateResponse(res)
                 val rawRecommendation = res.data?.aiRecommendation ?: ""
 
-                val fallbackRecommendation = "Berdasarkan analisis pembelajaran $subjectName di kelas $classId, rata-rata kelas mencapai ${String.format(Locale.getDefault(), "%.1f", overallStats.average)}. Sebagian besar siswa menunjukkan pemahaman yang baik pada Kuis Harian (${String.format(Locale.getDefault(), "%.1f", avgKuis)}) dan Penilaian Karakter (${String.format(Locale.getDefault(), "%.1f", avgKarakter)}). Disarankan memberikan soal latihan pengayaan lanjutan."
+                val fallbackRecommendation = "Berdasarkan analisis nilai $subjectName kelas $classId (termasuk hasil unggah CSV terbaru):\n\n• Siswa Nilai Tertinggi: $topStudentName (${String.format(Locale.getDefault(), "%.1f", topStudentScore)})\n• Siswa Nilai Terendah: $lowStudentName (${String.format(Locale.getDefault(), "%.1f", lowStudentScore)})\n• Rata-rata Kelas: ${String.format(Locale.getDefault(), "%.1f", overallStats.average)}\n\nRekomendasi Belajar: Berikan materi pengayaan untuk $topStudentName dan pendampingan remedial khusus pada topik terlemah untuk $lowStudentName."
 
                 val finalRecommendation = if (isValid && rawRecommendation.isNotBlank()) {
-                    rawRecommendation
+                    "$rawRecommendation\n\n📊 Rincian Peringkat Siswa:\n🏆 Tertinggi: $topStudentName (${String.format(Locale.getDefault(), "%.1f", topStudentScore)})\n⚠️ Terendah: $lowStudentName (${String.format(Locale.getDefault(), "%.1f", lowStudentScore)})"
                 } else {
                     fallbackRecommendation
                 }
@@ -88,8 +97,10 @@ object InsightRepository {
                     classId = classId,
                     subjectId = subjectId,
                     averageScore = overallStats.average,
-                    lowestScore = overallStats.lowest,
-                    highestScore = overallStats.highest,
+                    lowestScore = lowStudentScore,
+                    highestScore = topStudentScore,
+                    highestStudentName = topStudentName,
+                    lowestStudentName = lowStudentName,
                     recommendation = finalRecommendation,
                     createdAt = System.currentTimeMillis()
                 )

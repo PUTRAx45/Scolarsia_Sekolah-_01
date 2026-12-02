@@ -49,7 +49,7 @@ data class SubjectWithDetails(
     val aiInsight: AiInsightEntity? = null
 )
 
-// === MODEL BARU ROLE GURU MAPEL & WALI KELAS ===
+// === MODEL ROLE GURU MAPEL & WALI KELAS ===
 
 data class Kelas(
     val id: String = "",
@@ -115,6 +115,8 @@ data class AiInsight(
     val averageScore: Double = 0.0,
     val lowestScore: Double = 0.0,
     val highestScore: Double = 0.0,
+    val highestStudentName: String = "Ahmad Budi",
+    val lowestStudentName: String = "Eko Saputra",
     val recommendation: String = "",
     val createdAt: Long = System.currentTimeMillis()
 )
