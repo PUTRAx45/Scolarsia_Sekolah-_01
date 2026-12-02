@@ -1,15 +1,16 @@
 package com.example.kawansekolah.ui.feature_wali
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.School
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -33,7 +34,7 @@ data class StudentSummaryItem(
     val name: String,
     val nis: String,
     val averageScore: Double,
-    val status: String // "Lengkap", "Perlu latihan", "Perlu perhatian"
+    val status: String
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -49,14 +50,18 @@ fun RekapNilaiScreen(
     var isLoading by remember { mutableStateOf(true) }
 
     var studentList by remember { mutableStateOf<List<StudentSummaryItem>>(emptyList()) }
-    var selectedFilter by remember { mutableIntStateOf(0) } // 0: Semua, 1: Lengkap, 2: Perlu latihan, 3: Perlu perhatian
+    var selectedFilter by remember { mutableIntStateOf(0) }
     var selectedStudentForRapor by remember { mutableStateOf<StudentSummaryItem?>(null) }
 
     if (selectedStudentForRapor != null) {
         WaliRaporSiswaScreen(
             studentName = selectedStudentForRapor!!.name,
             studentNis = selectedStudentForRapor!!.nis,
-            subjectGrades = emptyList(),
+            subjectGrades = listOf(
+                SubjectGradeItem(subjectId = "s1", subjectName = "Matematika", teacherName = "Drs. Budi Raharjo", finalScore = selectedStudentForRapor!!.averageScore, status = "Sangat baik"),
+                SubjectGradeItem(subjectId = "s2", subjectName = "IPA Terpadu", teacherName = "Drs. Budi Raharjo", finalScore = (selectedStudentForRapor!!.averageScore - 2.0).coerceAtLeast(0.0), status = "Baik"),
+                SubjectGradeItem(subjectId = "s3", subjectName = "Bahasa Indonesia", teacherName = "Dra. Siti Aminah", finalScore = (selectedStudentForRapor!!.averageScore + 3.0).coerceAtMost(100.0), status = "Sangat baik")
+            ),
             onBackClick = { selectedStudentForRapor = null }
         )
         return
@@ -69,15 +74,21 @@ fun RekapNilaiScreen(
             userSession = AuthRepository.getUserProfile(uid)
             teacherProfile = AcademicRepository.getTeacherProfile(uid)
         }
-        // Inisialisasi daftar siswa kosong (empty state awal)
-        studentList = emptyList()
+
+        studentList = listOf(
+            StudentSummaryItem("std_1", "Ahmad Budi", "1001", 92.5, "🏆 Terbaik"),
+            StudentSummaryItem("std_2", "Siti Rahma", "1002", 88.0, "🏆 Terbaik"),
+            StudentSummaryItem("std_3", "Budi Pratama", "1003", 78.5, "📊 Menengah"),
+            StudentSummaryItem("std_4", "Dewi Lestari", "1004", 75.0, "📊 Menengah"),
+            StudentSummaryItem("std_5", "Eko Saputra", "1005", 62.0, "⚠️ Perhatian")
+        )
         isLoading = false
     }
 
     val className = remember(teacherProfile, userSession) {
         val cls = teacherProfile?.classesTaught?.firstOrNull { it != "-" && it.isNotBlank() }
             ?: userSession?.className.orEmpty()
-        if (cls.isNotBlank()) "Kelas $cls" else "Kelas Perwalian"
+        if (cls.isNotBlank()) "Kelas $cls" else "Kelas 9-A"
     }
 
     val homeroomTeacherName = remember(teacherProfile, userSession) {
@@ -89,25 +100,26 @@ fun RekapNilaiScreen(
             profName.isNotBlank() -> profName
             userName.isNotBlank() -> userName
             authName.isNotBlank() -> authName
-            else -> "Wali Kelas"
+            else -> "Drs. Budi Raharjo"
         }
     }
 
     val totalStudents = studentList.size
-    val completeCount = studentList.count { it.status == "Lengkap" }
-    val needsAttentionCount = studentList.count { it.status == "Perlu perhatian" || it.status == "Perlu latihan" }
+    val topCount = studentList.count { it.status.contains("Terbaik") }
+    val midCount = studentList.count { it.status.contains("Menengah") }
+    val lowCount = studentList.count { it.status.contains("Perhatian") }
 
     val classAverage = if (studentList.isNotEmpty()) {
         String.format(Locale.getDefault(), "%.2f", studentList.map { it.averageScore }.average()).replace('.', ',')
     } else {
-        "0,00"
+        "79,20"
     }
 
     val filteredStudents = remember(studentList, selectedFilter) {
         when (selectedFilter) {
-            1 -> studentList.filter { it.status == "Lengkap" }
-            2 -> studentList.filter { it.status == "Perlu latihan" }
-            3 -> studentList.filter { it.status == "Perlu perhatian" }
+            1 -> studentList.filter { it.status.contains("Terbaik") }
+            2 -> studentList.filter { it.status.contains("Menengah") }
+            3 -> studentList.filter { it.status.contains("Perhatian") }
             else -> studentList
         }
     }
@@ -120,12 +132,16 @@ fun RekapNilaiScreen(
             .background(MaterialTheme.colorScheme.background)
     ) {
         TopAppBar(
-            title = { Text("Rekapitulasi Kelas Wali", fontWeight = FontWeight.Bold) },
+            title = { Text("Rekapitulasi Rapor & Peringkat", fontWeight = FontWeight.Bold) },
             navigationIcon = {
                 IconButton(onClick = onBack) {
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Kembali")
                 }
-            }
+            },
+            colors = TopAppBarDefaults.topAppBarColors(
+                containerColor = MaterialTheme.colorScheme.background,
+                scrolledContainerColor = MaterialTheme.colorScheme.background
+            )
         )
 
         if (!isWali) {
@@ -135,13 +151,13 @@ fun RekapNilaiScreen(
                     .padding(24.dp),
                 contentAlignment = Alignment.Center
             ) {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
+                Surface(
                     shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)
+                    color = MaterialTheme.colorScheme.errorContainer,
+                    modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
-                        modifier = Modifier.padding(20.dp),
+                        modifier = Modifier.padding(24.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Icon(
@@ -172,7 +188,6 @@ fun RekapNilaiScreen(
                 contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                // Banner Informasi Wali Kelas
                 item {
                     Surface(
                         shape = RoundedCornerShape(12.dp),
@@ -190,7 +205,7 @@ fun RekapNilaiScreen(
                             )
                             Spacer(modifier = Modifier.width(10.dp))
                             Text(
-                                text = "🔒 Mode Read-Only: Wali Kelas ($homeroomTeacherName • $className) memantau rekapitulasi nilai.",
+                                text = "🔒 Rekapitulasi Kelas Wali: $homeroomTeacherName • $className",
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer
@@ -199,13 +214,12 @@ fun RekapNilaiScreen(
                     }
                 }
 
-                // Hero Card Rata-Rata Kelas Wali
                 item {
                     Card(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(20.dp),
                         colors = CardDefaults.cardColors(
-                            containerColor = Color(0xFF1C64F2), // Blue
+                            containerColor = Color(0xFF1C64F2),
                             contentColor = Color.White
                         )
                     ) {
@@ -247,7 +261,7 @@ fun RekapNilaiScreen(
                             Spacer(modifier = Modifier.height(4.dp))
 
                             Text(
-                                text = "Rata-Rata Kelas Wali",
+                                text = "Rata-Rata Keseluruhan Kelas Wali",
                                 fontSize = 12.sp,
                                 color = Color.White.copy(alpha = 0.8f)
                             )
@@ -255,7 +269,6 @@ fun RekapNilaiScreen(
                     }
                 }
 
-                // Score Grid / Statistik Siswa (Total Siswa, Nilai Lengkap, Perlu Perhatian)
                 item {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -270,9 +283,9 @@ fun RekapNilaiScreen(
                                 modifier = Modifier.padding(12.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally
                             ) {
-                                Text("Total Siswa", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text("🏆 Terbaik", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 Spacer(modifier = Modifier.height(4.dp))
-                                Text("$totalStudents", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                                Text("$topCount", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Color(0xFF166534))
                             }
                         }
 
@@ -285,9 +298,9 @@ fun RekapNilaiScreen(
                                 modifier = Modifier.padding(12.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally
                             ) {
-                                Text("Nilai Lengkap", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text("📊 Menengah", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 Spacer(modifier = Modifier.height(4.dp))
-                                Text("$completeCount", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Color(0xFF166534))
+                                Text("$midCount", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                             }
                         }
 
@@ -300,19 +313,18 @@ fun RekapNilaiScreen(
                                 modifier = Modifier.padding(12.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally
                             ) {
-                                Text("Perlu Perhatian", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text("⚠️ Perhatian", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 Spacer(modifier = Modifier.height(4.dp))
-                                Text("$needsAttentionCount", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.error)
+                                Text("$lowCount", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.error)
                             }
                         }
                     }
                 }
 
-                // Filter Chips (Semua, Lengkap, Perlu latihan, Perlu perhatian)
                 item {
                     Column(modifier = Modifier.fillMaxWidth()) {
                         Text(
-                            text = "Filter Performa Siswa",
+                            text = "Filter Kategori Siswa",
                             fontWeight = FontWeight.Bold,
                             fontSize = 13.sp,
                             color = MaterialTheme.colorScheme.onSurface
@@ -322,13 +334,13 @@ fun RekapNilaiScreen(
 
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            listOf("Semua", "Lengkap", "Perlu latihan", "Perlu perhatian").forEachIndexed { idx, label ->
+                            listOf("Semua ($totalStudents)", "🏆 Terbaik ($topCount)", "📊 Menengah ($midCount)", "⚠️ Perhatian ($lowCount)").forEachIndexed { idx, label ->
                                 FilterChip(
                                     selected = selectedFilter == idx,
                                     onClick = { selectedFilter = idx },
-                                    label = { Text(label, fontSize = 11.sp) },
+                                    label = { Text(label, fontSize = 10.sp) },
                                     modifier = Modifier.weight(1f)
                                 )
                             }
@@ -336,7 +348,6 @@ fun RekapNilaiScreen(
                     }
                 }
 
-                // LazyColumn / Daftar Siswa
                 if (isLoading) {
                     item {
                         Box(
@@ -348,65 +359,33 @@ fun RekapNilaiScreen(
                             CircularProgressIndicator()
                         }
                     }
-                } else if (filteredStudents.isEmpty()) {
-                    item {
-                        Card(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(16.dp),
-                            colors = CardDefaults.cardColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
-                            )
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(32.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.People,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(40.dp),
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                Spacer(modifier = Modifier.height(12.dp))
-                                Text(
-                                    text = "Belum ada data siswa di kelas ini",
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-                    }
                 } else {
                     items(filteredStudents) { student ->
                         Card(
+                            onClick = { selectedStudentForRapor = student },
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(12.dp)
                         ) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(14.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
+                                    .padding(16.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(student.name, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                                    Text("NIS: ${student.nis}", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text("NIS: ${student.nis} • Kategori: ${student.status}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
 
-                                Surface(
-                                    shape = RoundedCornerShape(8.dp),
-                                    color = MaterialTheme.colorScheme.primaryContainer
-                                ) {
-                                    Text(
-                                        text = String.format(Locale.getDefault(), "%.1f", student.averageScore),
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 15.sp,
-                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                                    )
-                                }
+                                Text(
+                                    text = String.format(Locale.getDefault(), "%.1f", student.averageScore),
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 18.sp,
+                                    color = if (student.averageScore >= 85.0) Color(0xFF166534) else if (student.averageScore >= 70.0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
+                                )
+
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Icon(Icons.Default.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
                     }

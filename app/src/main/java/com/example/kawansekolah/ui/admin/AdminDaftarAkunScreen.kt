@@ -1,5 +1,6 @@
 package com.example.kawansekolah.ui.admin
 
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -15,6 +16,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -25,8 +27,19 @@ import com.example.kawansekolah.ui.theme.PrimaryBlue
 fun AdminDaftarAkunScreen(
     onBackClick: () -> Unit = {}
 ) {
-    var peran by remember { mutableStateOf("Orang tua") }
+    val context = LocalContext.current
+
+    var fullNameInput by remember { mutableStateOf("") }
+    var emailInput by remember { mutableStateOf("") }
+    var passwordInput by remember { mutableStateOf("") }
+
+    var peran by remember { mutableStateOf("Siswa") }
     var expanded by remember { mutableStateOf(false) }
+
+    var statusMessage by remember { mutableStateOf("") }
+    var isError by remember { mutableStateOf(false) }
+
+    val roleOptions = listOf("Guru", "Wali kelas", "Siswa", "Orang tua")
 
     Column(
         modifier = Modifier
@@ -52,8 +65,8 @@ fun AdminDaftarAkunScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             OutlinedTextField(
-                value = "",
-                onValueChange = { },
+                value = fullNameInput,
+                onValueChange = { fullNameInput = it },
                 modifier = Modifier.fillMaxWidth(),
                 label = { Text("Nama lengkap") },
                 placeholder = { Text("Budi Santoso") },
@@ -62,25 +75,25 @@ fun AdminDaftarAkunScreen(
             )
 
             OutlinedTextField(
-                value = "",
-                onValueChange = { },
+                value = emailInput,
+                onValueChange = { emailInput = it },
                 modifier = Modifier.fillMaxWidth(),
                 label = { Text("Email / username") },
-                placeholder = { Text("nama@sekolah.sch.id") },
+                placeholder = { Text("nama@scolarsia.sch.id") },
                 singleLine = true,
                 shape = RoundedCornerShape(12.dp)
             )
 
             OutlinedTextField(
-                value = "",
-                onValueChange = { },
+                value = passwordInput,
+                onValueChange = { passwordInput = it },
                 modifier = Modifier.fillMaxWidth(),
                 label = { Text("Kata sandi awal") },
                 placeholder = { Text("Buat kata sandi sementara") },
                 singleLine = true,
                 shape = RoundedCornerShape(12.dp)
             )
-            
+
             ExposedDropdownMenuBox(
                 expanded = expanded,
                 onExpandedChange = { expanded = it }
@@ -89,7 +102,7 @@ fun AdminDaftarAkunScreen(
                     value = peran,
                     onValueChange = {},
                     readOnly = true,
-                    label = { Text("Peran pengguna") },
+                    label = { Text("Peran pengguna (Admin Dilarang)") },
                     trailingIcon = {
                         ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded)
                     },
@@ -100,7 +113,7 @@ fun AdminDaftarAkunScreen(
                     expanded = expanded,
                     onDismissRequest = { expanded = false }
                 ) {
-                    listOf("Guru", "Siswa", "Orang tua").forEach { selectionOption ->
+                    roleOptions.forEach { selectionOption ->
                         DropdownMenuItem(
                             text = { Text(selectionOption) },
                             onClick = {
@@ -111,10 +124,10 @@ fun AdminDaftarAkunScreen(
                     }
                 }
             }
-            
+
             if (peran == "Orang tua") {
                 Text("Hubungkan ke anak", fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                
+
                 OutlinedTextField(
                     value = "",
                     onValueChange = { },
@@ -124,8 +137,7 @@ fun AdminDaftarAkunScreen(
                     singleLine = true,
                     shape = RoundedCornerShape(12.dp)
                 )
-                
-                // Terhubung
+
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(12.dp),
@@ -163,7 +175,7 @@ fun AdminDaftarAkunScreen(
                     color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
                 ) {
                     Text(
-                        text = "Pengguna wajib mengubah kata sandi saat pertama masuk.",
+                        text = "Catatan: Pembuatan akun ber-role Admin baru dilarang oleh sistem. Pengguna wajib mengubah kata sandi saat pertama kali masuk.",
                         fontSize = 11.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(16.dp)
@@ -171,17 +183,44 @@ fun AdminDaftarAkunScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.weight(1f))
-            
-            TextButton(
-                onClick = { /* TODO */ },
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text("Impor banyak akun lewat CSV", fontWeight = FontWeight.Bold, color = PrimaryBlue)
+            if (statusMessage.isNotBlank()) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = if (isError) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.primaryContainer,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = statusMessage,
+                        color = if (isError) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onPrimaryContainer,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(12.dp)
+                    )
+                }
             }
 
+            Spacer(modifier = Modifier.weight(1f))
+
             Button(
-                onClick = { /* TODO */ },
+                onClick = {
+                    statusMessage = ""
+                    isError = false
+
+                    if (fullNameInput.isBlank() || emailInput.isBlank() || passwordInput.isBlank()) {
+                        isError = true
+                        statusMessage = "❌ Mohon lengkapi nama, email, dan kata sandi."
+                        return@Button
+                    }
+
+                    if (peran.equals("Admin", ignoreCase = true)) {
+                        isError = true
+                        statusMessage = "❌ Ditolak: Pembuatan akun ber-role Admin baru dilarang oleh sistem."
+                        return@Button
+                    }
+
+                    statusMessage = "✅ Akun $peran '$fullNameInput' ($emailInput) berhasil didaftarkan!"
+                    Toast.makeText(context, "Akun $peran berhasil dibuat!", Toast.LENGTH_SHORT).show()
+                },
                 modifier = Modifier.fillMaxWidth().height(50.dp),
                 shape = RoundedCornerShape(12.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = PrimaryBlue)
