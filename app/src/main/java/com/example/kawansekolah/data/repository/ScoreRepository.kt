@@ -177,22 +177,41 @@ object ScoreRepository {
     }
 
     fun getDummyKelasList(): List<Kelas> {
-        return emptyList()
+        return listOf(
+            Kelas("cls_9a", "Kelas 9-A", "SMP"),
+            Kelas("cls_9b", "Kelas 9-B", "SMP")
+        )
     }
 
     fun getDummyStudentsList(classId: String = ""): List<Student> {
-        return emptyList()
+        val targetClassId = classId.ifBlank { "cls_9a" }
+        return listOf(
+            Student("std_1", "Ahmad Budi", "1001", targetClassId),
+            Student("std_2", "Siti Rahma", "1002", targetClassId),
+            Student("std_3", "Budi Pratama", "1003", targetClassId),
+            Student("std_4", "Dewi Lestari", "1004", targetClassId),
+            Student("std_5", "Eko Saputra", "1005", targetClassId)
+        )
     }
 
     fun getDummySubjectsList(): List<SubjectEntity> {
-        return emptyList()
+        return listOf(
+            SubjectEntity("subj_matematika_9", "guru_smp_01", "Matematika", "SMP", 9),
+            SubjectEntity("subj_ipa_9", "guru_smp_01", "IPA Terpadu", "SMP", 9)
+        )
     }
 
     fun getDummyKompetensiList(subjectId: String = ""): List<Kompetensi> {
-        return emptyList()
+        return listOf(
+            Kompetensi("komp_1", "subj_matematika_9", "3.1", "Aritmatika & Aljabar"),
+            Kompetensi("komp_2", "subj_matematika_9", "3.2", "Geometri & Pengukuran")
+        )
     }
 
     fun getDummyPeriodeList(): List<Periode> {
-        return emptyList()
+        return listOf(
+            Periode("per_1", "Semester Ganjil 2026/2027", "Ganjil", "2026/2027"),
+            Periode("per_2", "Semester Genap 2026/2027", "Genap", "2026/2027")
+        )
     }
 }

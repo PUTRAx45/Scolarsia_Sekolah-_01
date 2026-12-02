@@ -71,7 +71,7 @@ object AcademicRepository {
                 "jenjang" to profile.schoolLevel,
                 "kelasDiampu" to profile.classesTaught,
                 "role" to "TEACHER",
-                "email" to (AuthRepository.getCachedUser(teacherId)?.email ?: "guru12@scolarsia.ac.id"),
+                "email" to (AuthRepository.getUserProfile(teacherId)?.email ?: "guru12@scolarsia.ac.id"),
                 "aktif" to true,
                 "isProfileComplete" to true,
                 "lastLoginTimestamp" to now

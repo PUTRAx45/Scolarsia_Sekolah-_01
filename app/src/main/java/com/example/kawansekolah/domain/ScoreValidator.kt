@@ -17,7 +17,8 @@ object ScoreValidator {
     }
 
     fun parseScoreInput(input: String): Pair<Boolean, Double?> {
-        val score = input.trim().toDoubleOrNull()
+        val clean = input.trim().replace(",", ".")
+        val score = clean.toDoubleOrNull()
         return if (score != null && validateScore(score)) {
             Pair(true, score)
         } else {
@@ -39,23 +40,25 @@ object ScoreValidator {
             )
         }
 
-        val tokens = trimmed.split(",").map { it.trim() }
-        if (tokens.size < 4) {
+        val delimiter = if (trimmed.contains(";")) ";" else ","
+        val tokens = trimmed.split(delimiter).map { it.trim() }
+
+        if (tokens.size < 3) {
             return CsvParseResult(
                 lineNumber = lineNumber,
                 studentId = tokens.getOrElse(0) { "" },
                 studentName = tokens.getOrElse(1) { "" },
                 score = 0.0,
-                scoreType = tokens.getOrElse(3) { "" },
+                scoreType = "KUIS_HARIAN",
                 isValid = false,
-                errorMessage = "Format kolom tidak sesuai. Wajib: studentId,nama,nilai,jenisScore"
+                errorMessage = "Format kolom tidak sesuai. Minimal: ID/NIS, Nama, Nilai"
             )
         }
 
         val studentId = tokens[0]
         val studentName = tokens[1]
-        val rawScore = tokens[2]
-        val scoreType = tokens[3].uppercase()
+        val rawScore = tokens[2].replace(",", ".")
+        val rawType = tokens.getOrElse(3) { "KUIS_HARIAN" }.trim().uppercase()
 
         if (studentId.isBlank()) {
             return CsvParseResult(
@@ -63,9 +66,9 @@ object ScoreValidator {
                 studentId = "",
                 studentName = studentName,
                 score = 0.0,
-                scoreType = scoreType,
+                scoreType = "KUIS_HARIAN",
                 isValid = false,
-                errorMessage = "ID Siswa tidak boleh kosong"
+                errorMessage = "ID/NIS Siswa tidak boleh kosong"
             )
         }
 
@@ -76,21 +79,27 @@ object ScoreValidator {
                 studentId = studentId,
                 studentName = studentName,
                 score = scoreVal ?: 0.0,
-                scoreType = scoreType,
+                scoreType = "KUIS_HARIAN",
                 isValid = false,
                 errorMessage = "Nilai '$rawScore' tidak valid (harus angka 0.0 - 100.0)"
             )
         }
 
-        if (scoreType != "KUIS_HARIAN" && scoreType != "KARAKTER") {
+        val scoreType = when {
+            rawType == "KARAKTER" || rawType == "SIKAP" -> "KARAKTER"
+            rawType == "KUIS_HARIAN" || rawType == "KUIS" || rawType == "HARIAN" -> "KUIS_HARIAN"
+            else -> ""
+        }
+
+        if (scoreType.isBlank()) {
             return CsvParseResult(
                 lineNumber = lineNumber,
                 studentId = studentId,
                 studentName = studentName,
                 score = scoreVal,
-                scoreType = scoreType,
+                scoreType = rawType,
                 isValid = false,
-                errorMessage = "Jenis nilai '$scoreType' tidak valid. Gunakan KUIS_HARIAN atau KARAKTER"
+                errorMessage = "Jenis nilai '$rawType' tidak valid. Gunakan KUIS_HARIAN atau KARAKTER"
             )
         }
 
@@ -111,7 +120,13 @@ object ScoreValidator {
 
         lines.forEachIndexed { index, line ->
             val lineNumber = index + 1
-            if (line.trim().isNotBlank() && !line.startsWith("studentId", ignoreCase = true)) {
+            val trimmed = line.trim().lowercase()
+            val isHeader = trimmed.startsWith("studentid") ||
+                    trimmed.startsWith("id") ||
+                    trimmed.startsWith("nis") ||
+                    trimmed.startsWith("no")
+
+            if (trimmed.isNotBlank() && !isHeader) {
                 results.add(parseCsvRow(lineNumber, line))
             }
         }

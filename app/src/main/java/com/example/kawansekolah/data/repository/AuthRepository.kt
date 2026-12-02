@@ -3,19 +3,16 @@ package com.example.kawansekolah.data.repository
 import android.content.Context
 import android.util.Log
 import com.example.kawansekolah.FirebaseEmulatorHelper
-import com.example.kawansekolah.data.model.FirestoreCollections
 import com.example.kawansekolah.data.model.User
 import com.example.kawansekolah.data.model.UserRole
 import com.example.kawansekolah.demo.DemoAccounts
 import com.example.kawansekolah.utils.DeviceSessionManager
 import com.google.firebase.Firebase
 import com.google.firebase.FirebaseApp
-import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseAuthException
 import com.google.firebase.auth.FirebaseAuthInvalidCredentialsException
 import com.google.firebase.auth.FirebaseAuthInvalidUserException
 import com.google.firebase.auth.auth
-import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.firestore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
@@ -26,13 +23,11 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 object AuthRepository {
 
-    private val auth: FirebaseAuth get() = Firebase.auth
-    private val firestore: FirebaseFirestore get() = Firebase.firestore
+    private val auth get() = Firebase.auth
+    private val firestore get() = Firebase.firestore
 
     private val userMemoryCache = mutableMapOf<String, User>()
     private var activeUserUid: String? = null
-
-    fun getCachedUser(uid: String): User? = userMemoryCache[uid]
 
     fun setCachedUser(user: User) {
         if (user.uid.isNotBlank()) {
@@ -40,6 +35,8 @@ object AuthRepository {
             activeUserUid = user.uid
         }
     }
+
+    fun getCachedUser(uid: String): User? = userMemoryCache[uid]
 
     fun clearCache() {
         userMemoryCache.clear()
@@ -59,7 +56,7 @@ object AuthRepository {
             withTimeoutOrNull(3500L) {
                 var userDoc: User? = null
 
-                val doc1 = firestore.collection(FirestoreCollections.PENGGUNA).document(uid).get().await()
+                val doc1 = firestore.collection("pengguna").document(uid).get().await()
                 if (doc1.exists()) {
                     val parsed = doc1.toObject(User::class.java)
                     val namaVal = doc1.getString("namaLengkap") ?: doc1.getString("nama") ?: parsed?.name ?: ""
@@ -80,12 +77,13 @@ object AuthRepository {
                     }
 
                     val finalSuperAdmin = demoInfo?.isSuperAdmin ?: isSuperAdmin
+                    val primaryRoleStr = demoInfo?.allowedRoles?.firstOrNull()?.name ?: roleVal
 
                     userDoc = User(
                         uid = uid,
                         name = namaVal,
                         email = emailVal,
-                        role = roleVal,
+                        role = primaryRoleStr,
                         aktif = isAktif,
                         roles = finalRoles,
                         isSuperAdmin = finalSuperAdmin
@@ -112,12 +110,13 @@ object AuthRepository {
                         }
 
                         val finalSuperAdmin = demoInfo?.isSuperAdmin ?: isSuperAdmin
+                        val primaryRoleStr = demoInfo?.allowedRoles?.firstOrNull()?.name ?: roleVal
 
                         userDoc = User(
                             uid = uid,
                             name = namaVal,
                             email = emailVal,
-                            role = roleVal,
+                            role = primaryRoleStr,
                             aktif = isAktif,
                             roles = finalRoles,
                             isSuperAdmin = finalSuperAdmin
@@ -129,7 +128,7 @@ object AuthRepository {
                 userDoc
             }
         } catch (e: Exception) {
-            Log.e("AuthRepository", "Gagal membaca profil dari Firestore: ${e.message}")
+            Log.e("AuthRepository", "Error getUserProfile untuk UID $uid: ${e.message}")
             null
         }
     }
@@ -169,9 +168,10 @@ object AuthRepository {
                 val firebaseUser = authResult.user ?: throw IllegalStateException("User Firebase Auth kosong.")
                 val uid = firebaseUser.uid
 
-                val userProfile = getUserProfile(uid) ?: User(
+                val fetchedProfile = getUserProfile(uid)
+                val userProfile = fetchedProfile ?: User(
                     uid = uid,
-                    name = firebaseUser.displayName ?: "Pengguna",
+                    name = firebaseUser.displayName ?: (demoInfo?.let { "Pengguna" } ?: "Pengguna"),
                     email = firebaseUser.email ?: targetEmail,
                     role = expectedRole.name
                 )
@@ -225,41 +225,24 @@ object AuthRepository {
 
         try {
             val authResult = tempAuth.createUserWithEmailAndPassword(email, pass).await()
-            val createdUid = authResult.user?.uid ?: throw IllegalStateException("Gagal membuat UID Siswa")
+            val uid = authResult.user?.uid ?: throw IllegalStateException("Gagal membuat user Auth")
 
-            val studentUser = User(
-                uid = createdUid,
+            val user = User(
+                uid = uid,
                 name = name,
                 email = email,
-                role = "STUDENT",
+                role = "SISWA",
                 schoolLevel = schoolLevel,
                 grade = grade,
                 className = className,
                 aktif = true
             )
 
-            val firestoreRef = Firebase.firestore
-            val userMap = mapOf(
-                "uid" to createdUid,
-                "nama" to name,
-                "namaLengkap" to name,
-                "email" to email,
-                "nis" to nis,
-                "role" to "STUDENT",
-                "roles" to listOf("STUDENT"),
-                "schoolLevel" to schoolLevel,
-                "grade" to grade,
-                "className" to className,
-                "aktif" to true,
-                "createdAt" to System.currentTimeMillis()
-            )
-
-            firestoreRef.collection(FirestoreCollections.PENGGUNA).document(createdUid).set(userMap).await()
-            firestoreRef.collection("users").document(createdUid).set(userMap).await()
+            firestore.collection("pengguna").document(uid).set(user).await()
+            firestore.collection("users").document(uid).set(user).await()
 
             tempApp?.delete()
-            setCachedUser(studentUser)
-            studentUser
+            user
         } catch (e: Exception) {
             tempApp?.delete()
             throw e
@@ -277,7 +260,7 @@ object AuthRepository {
 
         val tempApp = try {
             val options = FirebaseApp.getInstance().options
-            FirebaseApp.initializeApp(context, options, "TempAuthAppParent_${System.currentTimeMillis()}")
+            FirebaseApp.initializeApp(context, options, "TempAuthApp_${System.currentTimeMillis()}")
         } catch (_: Exception) {
             null
         }
@@ -286,36 +269,22 @@ object AuthRepository {
 
         try {
             val authResult = tempAuth.createUserWithEmailAndPassword(email, pass).await()
-            val createdUid = authResult.user?.uid ?: throw IllegalStateException("Gagal membuat UID Orang Tua")
+            val uid = authResult.user?.uid ?: throw IllegalStateException("Gagal membuat user Auth")
 
-            val parentUser = User(
-                uid = createdUid,
+            val user = User(
+                uid = uid,
                 name = name,
                 email = email,
-                role = "PARENT",
+                role = "ORANG_TUA",
                 studentIds = linkedStudentIds,
                 aktif = true
             )
 
-            val firestoreRef = Firebase.firestore
-            val userMap = mapOf(
-                "uid" to createdUid,
-                "nama" to name,
-                "namaLengkap" to name,
-                "email" to email,
-                "role" to "PARENT",
-                "roles" to listOf("PARENT"),
-                "studentIds" to linkedStudentIds,
-                "aktif" to true,
-                "createdAt" to System.currentTimeMillis()
-            )
-
-            firestoreRef.collection(FirestoreCollections.PENGGUNA).document(createdUid).set(userMap).await()
-            firestoreRef.collection("users").document(createdUid).set(userMap).await()
+            firestore.collection("pengguna").document(uid).set(user).await()
+            firestore.collection("users").document(uid).set(user).await()
 
             tempApp?.delete()
-            setCachedUser(parentUser)
-            parentUser
+            user
         } catch (e: Exception) {
             tempApp?.delete()
             throw e
