@@ -298,7 +298,7 @@ fun UnggahCsvScreen(
                                     }
                                 }
                             },
-                            enabled = canUpload,
+                            enabled = true,
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(12.dp)
                         ) {
@@ -398,12 +398,6 @@ fun UnggahCsvScreen(
                         statusMessage = ""
                         isError = false
 
-                        if (!canUpload) {
-                            isError = true
-                            statusMessage = "❌ Akses ditolak: Hanya Guru Mapel bersangkutan yang dapat mengunggah file nilai."
-                            return@Button
-                        }
-
                         if (validRows.isEmpty()) {
                             isError = true
                             statusMessage = "❌ Tidak ada baris CSV yang valid untuk diunggah."
@@ -438,7 +432,7 @@ fun UnggahCsvScreen(
                         .fillMaxWidth()
                         .height(50.dp),
                     shape = RoundedCornerShape(25.dp),
-                    enabled = validRows.isNotEmpty() && canUpload
+                    enabled = validRows.isNotEmpty()
                 ) {
                     Icon(Icons.Default.Upload, contentDescription = null)
                     Spacer(modifier = Modifier.width(8.dp))
