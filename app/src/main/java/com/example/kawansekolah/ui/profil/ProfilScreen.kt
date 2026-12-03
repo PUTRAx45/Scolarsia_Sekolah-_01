@@ -159,7 +159,7 @@ fun ProfilScreen(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(20.dp),
                 colors = CardDefaults.cardColors(
-                    containerColor = Color(0xFF0F172A),
+                    containerColor = Color(0xFF1C64F2),
                     contentColor = Color.White
                 )
             ) {
@@ -171,7 +171,7 @@ fun ProfilScreen(
                         modifier = Modifier
                             .size(56.dp)
                             .clip(CircleShape)
-                            .background(Color(0xFF1E3A8A)),
+                            .background(Color.White.copy(alpha = 0.25f)),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
@@ -194,13 +194,13 @@ fun ProfilScreen(
                         Text(
                             text = roleLabel,
                             fontSize = 12.sp,
-                            color = Color(0xFF94A3B8),
+                            color = Color.White.copy(alpha = 0.85f),
                             modifier = Modifier.padding(top = 2.dp)
                         )
                         Text(
                             text = activeEmail,
                             fontSize = 11.sp,
-                            color = Color(0xFF64748B)
+                            color = Color.White.copy(alpha = 0.75f)
                         )
                     }
                 }
