@@ -22,6 +22,7 @@ import com.example.kawansekolah.data.model.Kelas
 import com.example.kawansekolah.data.model.Kompetensi
 import com.example.kawansekolah.data.model.Periode
 import com.example.kawansekolah.data.model.Score
+import com.example.kawansekolah.data.model.Student
 import com.example.kawansekolah.data.model.SubjectEntity
 import com.example.kawansekolah.data.repository.ScoreRepository
 import com.example.kawansekolah.domain.AccessPolicy
@@ -42,10 +43,10 @@ fun InputNilaiScreen(
     val subjectsList = remember { ScoreRepository.getDummySubjectsList() }
     val periodeList = remember { ScoreRepository.getDummyPeriodeList() }
 
-    val defaultClass = Kelas("cls_9a", "9-A", "SMP")
+    val defaultClass = Kelas("cls_9a", "Kelas 9-A", "guru_wali_01", "SMP", 9)
     val defaultSubject = SubjectEntity("subj_matematika_9", "guru_smp_01", "Matematika", "SMP", 9)
     val defaultPeriode = Periode("per_1", "Semester Ganjil 2026/2027", "Ganjil", "2026/2027")
-    val defaultKompetensi = Kompetensi("komp_1", "subj_matematika_9", "3.1", "Aritmatika")
+    val defaultKompetensi = Kompetensi("komp_1", "subj_matematika_9", "3.1", "Aritmatika & Aljabar")
 
     var selectedClass by remember { mutableStateOf(kelasList.firstOrNull() ?: defaultClass) }
     var selectedSubject by remember { mutableStateOf(subjectsList.firstOrNull() ?: defaultSubject) }
@@ -61,9 +62,10 @@ fun InputNilaiScreen(
     var expandedPeriode by remember { mutableStateOf(false) }
     var expandedKompetensi by remember { mutableStateOf(false) }
 
-    val students = remember(selectedClass.id) { ScoreRepository.getDummyStudentsList(selectedClass.id) }
+    var currentScores by remember { mutableStateOf<List<Score>>(emptyList()) }
+    var students by remember { mutableStateOf<List<Student>>(emptyList()) }
 
-    val scoreInputs = remember(selectedClass.id) {
+    val scoreInputs = remember {
         mutableStateMapOf<String, String>()
     }
 
@@ -72,6 +74,41 @@ fun InputNilaiScreen(
 
     val assignedTeacherId = selectedSubject.teacherId
     val canInput = AccessPolicy.canInputScore(userRole, userId, assignedTeacherId)
+
+    LaunchedEffect(selectedClass.id, selectedSubject.id) {
+        val fetchedScores = ScoreRepository.getScoresForClassAndSubject(
+            userRole = userRole,
+            userId = userId,
+            classId = selectedClass.id,
+            subjectId = selectedSubject.id,
+            classHomeroomTeacherId = "",
+            assignedTeacherId = assignedTeacherId
+        )
+        currentScores = fetchedScores
+
+        val extractedStudents = fetchedScores.map { score ->
+            Student(
+                id = score.studentId,
+                name = score.studentName.ifBlank { "Siswa ${score.studentId}" },
+                nis = score.studentId,
+                classId = score.classId
+            )
+        }.distinctBy { it.id }
+
+        students = extractedStudents
+
+        scoreInputs.clear()
+        fetchedScores.filter { it.scoreType == selectedScoreType }.forEach { score ->
+            scoreInputs[score.studentId] = score.scoreValue.toString()
+        }
+    }
+
+    LaunchedEffect(selectedScoreType) {
+        scoreInputs.clear()
+        currentScores.filter { it.scoreType == selectedScoreType }.forEach { score ->
+            scoreInputs[score.studentId] = score.scoreValue.toString()
+        }
+    }
 
     Column(
         modifier = Modifier
@@ -123,7 +160,7 @@ fun InputNilaiScreen(
                                 readOnly = true,
                                 label = { Text("Kelas") },
                                 trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expandedClass) },
-                                modifier = Modifier.menuAnchor().fillMaxWidth(),
+                                modifier = Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable, true).fillMaxWidth(),
                                 shape = RoundedCornerShape(12.dp)
                             )
                             ExposedDropdownMenu(
@@ -152,7 +189,7 @@ fun InputNilaiScreen(
                                 readOnly = true,
                                 label = { Text("Mata Pelajaran") },
                                 trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expandedSubject) },
-                                modifier = Modifier.menuAnchor().fillMaxWidth(),
+                                modifier = Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable, true).fillMaxWidth(),
                                 shape = RoundedCornerShape(12.dp)
                             )
                             ExposedDropdownMenu(
@@ -181,7 +218,7 @@ fun InputNilaiScreen(
                                 readOnly = true,
                                 label = { Text("Periode / Semester") },
                                 trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expandedPeriode) },
-                                modifier = Modifier.menuAnchor().fillMaxWidth(),
+                                modifier = Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable, true).fillMaxWidth(),
                                 shape = RoundedCornerShape(12.dp)
                             )
                             ExposedDropdownMenu(
@@ -210,7 +247,7 @@ fun InputNilaiScreen(
                                 readOnly = true,
                                 label = { Text("Kompetensi Dasar") },
                                 trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expandedKompetensi) },
-                                modifier = Modifier.menuAnchor().fillMaxWidth(),
+                                modifier = Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable, true).fillMaxWidth(),
                                 shape = RoundedCornerShape(12.dp)
                             )
                             ExposedDropdownMenu(
@@ -266,6 +303,41 @@ fun InputNilaiScreen(
                                 shape = RoundedCornerShape(12.dp)
                             ) {
                                 Text("Kembali ke Beranda")
+                            }
+                        }
+                    }
+                }
+            } else if (students.isEmpty()) {
+                item {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(24.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text(
+                                text = "📂 Belum Ada Data Siswa Terdaftar",
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 15.sp,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text(
+                                text = "Belum ada data nilai terdaftar untuk ${selectedClass.name} (${selectedSubject.name}). Silakan unggah berkas CSV fisik untuk memuat daftar siswa dan nilai kelas.",
+                                fontSize = 12.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Spacer(modifier = Modifier.height(16.dp))
+                            Button(
+                                onClick = onNavigateToCsvUpload,
+                                shape = RoundedCornerShape(12.dp)
+                            ) {
+                                Icon(Icons.Default.UploadFile, contentDescription = null)
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text("Unggah File CSV Nilai", fontWeight = FontWeight.Bold)
                             }
                         }
                     }
