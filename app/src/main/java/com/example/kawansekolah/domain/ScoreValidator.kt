@@ -16,7 +16,13 @@ data class ColumnMapping(
     var idIndex: Int = -1,
     var nameIndex: Int = -1,
     var scoreIndex: Int = -1,
-    var typeIndex: Int = -1
+    var typeIndex: Int = -1,
+    var tugasIndex: Int = -1,
+    var utsIndex: Int = -1,
+    var uasIndex: Int = -1,
+    var nilaiAkhirIndex: Int = -1,
+    var gradeIndex: Int = -1,
+    var isWideFormat: Boolean = false
 )
 
 object ScoreValidator {
@@ -44,11 +50,20 @@ object ScoreValidator {
 
         tokens.forEachIndexed { index, token ->
             when {
-                mapping.idIndex == -1 && (token.contains("id") || token.contains("nis") || token.contains("no") || token.contains("code")) -> mapping.idIndex = index
+                token.contains("tugas") -> mapping.tugasIndex = index
+                token.contains("uts") -> mapping.utsIndex = index
+                token.contains("uas") -> mapping.uasIndex = index
+                token.contains("nilai_akhir") || token.contains("akhir") -> mapping.nilaiAkhirIndex = index
+                token.contains("grade") -> mapping.gradeIndex = index
+                mapping.idIndex == -1 && (token.contains("id") || token.contains("nis") || token.contains("nim") || token.contains("no") || token.contains("code")) -> mapping.idIndex = index
                 mapping.nameIndex == -1 && (token.contains("nama") || token.contains("name") || token.contains("siswa") || token.contains("murid")) -> mapping.nameIndex = index
-                mapping.scoreIndex == -1 && (token.contains("nilai") || token.contains("score") || token.contains("kuis") || token.contains("tugas") || token.contains("uts") || token.contains("uas") || token.contains("point") || token.contains("angka")) -> mapping.scoreIndex = index
+                mapping.scoreIndex == -1 && (token.contains("nilai") || token.contains("score") || token.contains("kuis") || token.contains("point") || token.contains("angka")) -> mapping.scoreIndex = index
                 mapping.typeIndex == -1 && (token.contains("jenis") || token.contains("tipe") || token.contains("type") || token.contains("kategori")) -> mapping.typeIndex = index
             }
+        }
+
+        if (mapping.tugasIndex != -1 || mapping.utsIndex != -1 || mapping.uasIndex != -1 || mapping.nilaiAkhirIndex != -1) {
+            mapping.isWideFormat = true
         }
 
         return mapping
@@ -91,11 +106,36 @@ object ScoreValidator {
         if (mapping.nameIndex in tokens.indices) {
             detectedName = tokens[mapping.nameIndex]
         }
-        if (mapping.scoreIndex in tokens.indices) {
-            detectedScore = tokens[mapping.scoreIndex].replace(",", ".").toDoubleOrNull()
-        }
-        if (mapping.typeIndex in tokens.indices) {
-            rawType = tokens[mapping.typeIndex].uppercase()
+
+        if (mapping.isWideFormat) {
+            val tugasVal = tokens.getOrNull(mapping.tugasIndex)?.replace(",", ".")?.toDoubleOrNull()
+            val utsVal = tokens.getOrNull(mapping.utsIndex)?.replace(",", ".")?.toDoubleOrNull()
+            val uasVal = tokens.getOrNull(mapping.uasIndex)?.replace(",", ".")?.toDoubleOrNull()
+            val akhirVal = tokens.getOrNull(mapping.nilaiAkhirIndex)?.replace(",", ".")?.toDoubleOrNull()
+
+            val components = listOfNotNull(tugasVal, utsVal, uasVal, akhirVal)
+            val invalidComponent = components.firstOrNull { !validateScore(it) }
+
+            if (invalidComponent != null) {
+                return CsvParseResult(
+                    lineNumber = lineNumber,
+                    studentId = detectedId.ifBlank { "std_$lineNumber" },
+                    studentName = detectedName.ifBlank { "Siswa $lineNumber" },
+                    score = invalidComponent,
+                    scoreType = "KUIS_HARIAN",
+                    isValid = false,
+                    errorMessage = "Komponen nilai '$invalidComponent' tidak valid (harus 0.0 - 100.0)"
+                )
+            }
+
+            detectedScore = akhirVal ?: if (components.isNotEmpty()) components.average() else null
+        } else {
+            if (mapping.scoreIndex in tokens.indices) {
+                detectedScore = tokens[mapping.scoreIndex].replace(",", ".").toDoubleOrNull()
+            }
+            if (mapping.typeIndex in tokens.indices) {
+                rawType = tokens[mapping.typeIndex].uppercase()
+            }
         }
 
         if (detectedScore == null) {
@@ -110,7 +150,7 @@ object ScoreValidator {
         if (detectedId.isBlank()) {
             tokens.forEachIndexed { idx, token ->
                 if (detectedId.isBlank() && idx != mapping.nameIndex && idx != mapping.scoreIndex) {
-                    if (token.all { it.isDigit() } || token.startsWith("std", ignoreCase = true) || token.startsWith("nis", ignoreCase = true)) {
+                    if (token.all { it.isDigit() } || token.startsWith("std", ignoreCase = true) || token.startsWith("nis", ignoreCase = true) || token.startsWith("nim", ignoreCase = true)) {
                         detectedId = token
                     }
                 }
@@ -196,7 +236,7 @@ object ScoreValidator {
         val firstLine = lines.first()
 
         val mapping = detectColumnMapping(firstLine)
-        val hasHeader = mapping.idIndex != -1 || mapping.nameIndex != -1 || mapping.scoreIndex != -1
+        val hasHeader = mapping.idIndex != -1 || mapping.nameIndex != -1 || mapping.scoreIndex != -1 || mapping.isWideFormat
 
         val startIndex = if (hasHeader) 1 else 0
 

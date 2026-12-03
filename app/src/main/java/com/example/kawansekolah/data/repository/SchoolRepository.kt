@@ -1,6 +1,7 @@
 package com.example.kawansekolah.data.repository
 
 import com.example.kawansekolah.data.model.GradeItem
+import com.example.kawansekolah.data.model.SchoolLevel
 import com.example.kawansekolah.data.model.Subject
 import com.example.kawansekolah.data.model.Task
 
@@ -15,7 +16,11 @@ object SchoolRepository {
     }
 
     fun getInitialGrades(): List<GradeItem> {
-        return emptyList()
+        return listOf(
+            GradeItem(1, "Bahasa Indonesia", "BINDO9", "Bahasa", 3, 89.0, 1, SchoolLevel.SMP),
+            GradeItem(2, "Matematika", "MTK9", "Eksak", 3, 86.0, 1, SchoolLevel.SMP),
+            GradeItem(3, "IPA Terpadu", "IPA9", "Eksak", 3, 82.0, 1, SchoolLevel.SMP)
+        )
     }
 
     val teacherNuptkList = listOf(
@@ -48,7 +53,7 @@ object SchoolRepository {
             trimmed.contains("soal", ignoreCase = true) || trimmed.contains("latihan", ignoreCase = true) ->
                 "Ini soal latihan untukmu:\n1. Hitung nilai x dari persamaan 3x - 9 = 0.\n2. Sebutkan 3 contoh zat padat, cair, dan gas!\nCoba jawab di sini ya!"
             trimmed.contains("rangkum", ignoreCase = true) || trimmed.contains("ringkas", ignoreCase = true) ->
-                "Rangkuman singkat: Fokus belajar minggu ini mencakup persamaan dasar Aljabar, Hukum Newton, dan keanekaragaman hayati Biologi. Pastikan menyelesaikan modul sebelum kuis!"
+                "Rangkuman singkat: Fokus belajar minggu ini mencakup Bahasa Indonesia, Matematika Aljabar, dan IPA Terpadu. Pastikan menyelesaikan modul sebelum kuis!"
             else ->
                 "Pertanyaan yang bagus! Berdasarkan materi di Scolarsia, kamu bisa memperdalam pemahaman dengan membaca modul interaktif atau mencoba latihan soal di tab Pelajaran."
         }
