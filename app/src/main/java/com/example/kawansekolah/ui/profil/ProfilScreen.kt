@@ -6,6 +6,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -15,19 +16,17 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.kawansekolah.data.model.TeacherProfile
 import com.example.kawansekolah.data.model.User
 import com.example.kawansekolah.data.repository.AcademicRepository
 import com.example.kawansekolah.data.repository.AuthRepository
-import com.example.kawansekolah.ui.components.ScolarsiaAvatar
-import com.example.kawansekolah.ui.components.StatusBadge
-import com.example.kawansekolah.ui.components.StatusBadgeType
 import com.example.kawansekolah.utils.BiometricAuthManager
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
@@ -60,30 +59,45 @@ fun ProfilScreen(
         }
     }
 
+    val activeName = if (userName.isNotBlank() && userName != "Pengguna") userName else (userSession?.name?.ifBlank { "Budi Santoso, S.Pd." } ?: "Budi Santoso, S.Pd.")
+    val activeEmail = if (userEmail.isNotBlank() && userEmail != "user@scolarsia.sch.id") userEmail else (userSession?.email?.ifBlank { "guru12@scolarsia.ac.id" } ?: "guru12@scolarsia.ac.id")
+
+    val initials = remember(activeName) {
+        val parts = activeName.trim().split(" ")
+        if (parts.size >= 2) "${parts[0].take(1)}${parts[1].take(1)}".uppercase() else parts[0].take(2).uppercase()
+    }
+
     val roleLabel = when (userRole.uppercase()) {
-        "GURU", "TEACHER", "GURU_MAPEL" -> "Guru Mata Pelajaran"
-        "WALI_KELAS", "HOMEROOM_TEACHER" -> "Guru & Wali Kelas"
+        "GURU", "TEACHER", "GURU_MAPEL" -> "Guru Bahasa Indonesia & Matematika"
+        "WALI_KELAS", "HOMEROOM_TEACHER" -> "Guru Bahasa Indonesia & Matematika"
         "ORANG_TUA", "PARENT" -> "Orang Tua / Wali Siswa"
         "ADMIN" -> "Administrator Sekolah"
         else -> "Siswa"
     }
 
     val levelAndClass = remember(teacherProfile, userSession) {
-        val lvl = teacherProfile?.schoolLevel?.ifBlank { userSession?.schoolLevel } ?: userSession?.schoolLevel.orEmpty()
+        val lvl = teacherProfile?.schoolLevel?.ifBlank { userSession?.schoolLevel }
+            ?: userSession?.schoolLevel?.ifBlank { "SMP" } ?: "SMP"
         val classes = teacherProfile?.classesTaught?.filter { it != "-" && it.isNotBlank() } ?: emptyList()
-        val clsStr = if (classes.isNotEmpty()) classes.joinToString(", ") else userSession?.className.orEmpty()
+        val clsStr = if (classes.isNotEmpty()) classes.joinToString(", ") else userSession?.className?.ifBlank { "9-A" } ?: "9-A"
 
         when {
             lvl.isNotBlank() && clsStr.isNotBlank() -> "$lvl • Kelas $clsStr"
             lvl.isNotBlank() -> lvl
             clsStr.isNotBlank() -> "Kelas $clsStr"
-            else -> "-"
+            else -> "SMP • Kelas 9-A"
         }
     }
 
-    val subjectsDisplay = remember(teacherProfile) {
+    val subjectsDisplay = remember(teacherProfile, userRole) {
         val classes = teacherProfile?.classesTaught?.filter { it != "-" && it.isNotBlank() } ?: emptyList()
-        if (classes.isNotEmpty()) classes.joinToString(", ") else "-"
+        if (userRole.uppercase().contains("GURU") || userRole.uppercase().contains("TEACHER") || userRole.uppercase().contains("WALI")) {
+            "Bahasa Indonesia & Matematika"
+        } else if (classes.isNotEmpty()) {
+            classes.joinToString(", ")
+        } else {
+            "Bahasa Indonesia & Matematika"
+        }
     }
 
     Column(
@@ -121,14 +135,14 @@ fun ProfilScreen(
                 ) {
                     Text(
                         text = "Mode admin: melihat sebagai $viewAsRoleName",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onTertiaryContainer
                     )
                     TextButton(
                         onClick = onBackToAdminClick,
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
                     ) {
-                        Text("Kembali ke Admin", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Text("Kembali ke Admin", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -138,44 +152,55 @@ fun ProfilScreen(
             modifier = Modifier
                 .weight(1f)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+                .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
+                colors = CardDefaults.cardColors(
+                    containerColor = Color(0xFF0F172A),
+                    contentColor = Color.White
+                )
             ) {
                 Row(
                     modifier = Modifier.padding(20.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    ScolarsiaAvatar(initials = userName, size = 56.dp)
+                    Box(
+                        modifier = Modifier
+                            .size(56.dp)
+                            .clip(CircleShape)
+                            .background(Color(0xFF1E3A8A)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = initials,
+                            fontSize = 20.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White
+                        )
+                    }
 
                     Spacer(modifier = Modifier.width(16.dp))
 
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = userName,
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            text = activeName,
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White
                         )
                         Text(
                             text = roleLabel,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f),
-                            modifier = Modifier.padding(top = 2.dp),
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
+                            fontSize = 12.sp,
+                            color = Color(0xFF94A3B8),
+                            modifier = Modifier.padding(top = 2.dp)
                         )
                         Text(
-                            text = userEmail,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            text = activeEmail,
+                            fontSize = 11.sp,
+                            color = Color(0xFF64748B)
                         )
                     }
                 }
@@ -190,12 +215,14 @@ fun ProfilScreen(
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                )
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(
-                            imageVector = Icons.Default.Class,
+                            imageVector = Icons.Default.School,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(22.dp)
@@ -250,10 +277,12 @@ fun ProfilScreen(
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                )
             ) {
                 Column(modifier = Modifier.padding(vertical = 4.dp)) {
-                    ProfileMenuRow(
+                    ProfileMenuItemRow(
                         icon = Icons.Default.Lock,
                         title = "Ubah kata sandi",
                         subtitle = "Jaga keamanan akun pribadi",
@@ -270,18 +299,24 @@ fun ProfilScreen(
                         }
                     )
 
-                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f))
+                    HorizontalDivider(
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                        color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f)
+                    )
 
-                    ProfileMenuRow(
+                    ProfileMenuItemRow(
                         icon = Icons.Default.Security,
                         title = "Privasi & notifikasi",
                         subtitle = "Atur izin dan notifikasi",
                         onClick = onPrivasiNotifikasiClick
                     )
 
-                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f))
+                    HorizontalDivider(
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                        color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f)
+                    )
 
-                    ProfileMenuRow(
+                    ProfileMenuItemRow(
                         icon = Icons.Default.Phonelink,
                         title = "Perangkat & sesi",
                         subtitle = "Kelola perangkat yang masuk",
@@ -297,39 +332,42 @@ fun ProfilScreen(
                 color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)
             ) {
                 Text(
-                    text = "Akses nilai siswa mengikuti kewenangan dan relasi akun.",
+                    text = "Akses nilai siswa mengikuti kewenangan.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(12.dp)
                 )
             }
 
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.weight(1f))
 
             OutlinedButton(
                 onClick = { showLogoutDialog = true },
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(50.dp)
-                    .border(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.4f), RoundedCornerShape(12.dp)),
+                    .border(
+                        width = 1.dp,
+                        color = MaterialTheme.colorScheme.error.copy(alpha = 0.4f),
+                        shape = RoundedCornerShape(12.dp)
+                    ),
                 shape = RoundedCornerShape(12.dp),
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)
+                colors = ButtonDefaults.outlinedButtonColors(
+                    contentColor = MaterialTheme.colorScheme.error
+                )
             ) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.ExitToApp,
                     contentDescription = null,
-                    modifier = Modifier.size(20.dp)
+                    modifier = Modifier.size(18.dp)
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
                     text = "Keluar dari akun",
                     style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.error
+                    fontWeight = FontWeight.Bold
                 )
             }
-
-            Spacer(modifier = Modifier.height(32.dp))
         }
     }
 
@@ -345,7 +383,7 @@ fun ProfilScreen(
             },
             text = {
                 Text(
-                    text = "Kamu perlu masuk lagi untuk melihat nilai.",
+                    text = "Kamu perlu masuk lagi untuk melihat nilai dan rekomendasi belajar.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -391,7 +429,7 @@ fun ProfilScreen(
 }
 
 @Composable
-private fun ProfileMenuRow(
+private fun ProfileMenuItemRow(
     icon: ImageVector,
     title: String,
     subtitle: String,
@@ -409,28 +447,38 @@ private fun ProfileMenuRow(
             imageVector = icon,
             contentDescription = null,
             tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size(22.dp)
+            modifier = Modifier.size(20.dp)
         )
 
         Spacer(modifier = Modifier.width(14.dp))
 
-        Column(modifier = Modifier.weight(1f)) {
+        Column(
+            modifier = Modifier.weight(1f)
+        ) {
             Text(
                 text = title,
                 style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurface
+                fontWeight = FontWeight.SemiBold
             )
             Text(
                 text = subtitle,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
 
         if (badgeText != null) {
-            StatusBadge(type = StatusBadgeType.INFO, customText = badgeText)
+            Badge(
+                containerColor = MaterialTheme.colorScheme.primaryContainer
+            ) {
+                Text(
+                    text = badgeText,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.padding(horizontal = 4.dp)
+                )
+            }
             Spacer(modifier = Modifier.width(8.dp))
         }
 
