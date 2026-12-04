@@ -52,7 +52,7 @@ fun GuruScreen(
     var studentNis by remember { mutableStateOf("") }
     var studentPass by remember { mutableStateOf("123456") }
     var isStudentPassVisible by remember { mutableStateOf(false) }
-    var studentClass by remember { mutableStateOf("9-A") }
+    var studentClass by remember { mutableStateOf("X-A") }
 
     var parentName by remember { mutableStateOf("") }
     var parentEmail by remember { mutableStateOf("") }
@@ -106,8 +106,8 @@ fun GuruScreen(
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
                     ) {
                         Column(modifier = Modifier.padding(16.dp)) {
-                            Text("Siswa: Ahmad Budi (Kelas 9-A, NIS: 12345)", fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                            Text("Mapel: Matematika (SMP Kelas 9)", fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
+                            Text("Siswa: Ahmad Budi (Kelas X-A, NIS: 09231)", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                            Text("Mapel: Matematika (SMA Kelas X)", fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
                             Spacer(modifier = Modifier.height(12.dp))
 
                             OutlinedTextField(

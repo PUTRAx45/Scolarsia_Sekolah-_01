@@ -41,7 +41,7 @@ class AiResponseValidatorTest {
             data = AiInsightData(
                 studentName = "Ahmad Budi",
                 subject = "Matematika",
-                className = "9-A",
+                className = "X-A",
                 highestTopic = "Aritmatika",
                 lowestTopic = "Pitagoras",
                 aiRecommendation = ""
@@ -61,7 +61,7 @@ class AiResponseValidatorTest {
             data = AiInsightData(
                 studentName = "Ahmad Budi",
                 subject = "Matematika",
-                className = "9-A",
+                className = "X-A",
                 highestTopic = "Aritmatika",
                 lowestTopic = "Pitagoras",
                 aiRecommendation = "Siswa Ahmad Budi berprestasi sangat baik."

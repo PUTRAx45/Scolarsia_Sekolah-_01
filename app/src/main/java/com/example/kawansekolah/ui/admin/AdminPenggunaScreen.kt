@@ -34,13 +34,23 @@ fun AdminPenggunaScreen(
     var searchQuery by remember { mutableStateOf("") }
     var selectedFilter by remember { mutableIntStateOf(0) }
 
+    val defaultUsers = listOf(
+        Pengguna(uid = "admin_01", nama = "Arif Setiawan, S.Kom.", email = "admin12@scolarsia.ac.id", role = "ADMIN", aktif = true),
+        Pengguna(uid = "guru_01", nama = "Budi Santoso, S.Pd.", email = "guru12@scolarsia.ac.id", role = "GURU", aktif = true),
+        Pengguna(uid = "wali_01", nama = "Nining Suriyem, M.Pd.", email = "walikelas12@scolarsia.ac.id", role = "WALI_KELAS", aktif = true),
+        Pengguna(uid = "siswa_01", nama = "Ahmad Budi", email = "siswa01@scolarsia.ac.id", role = "SISWA", nis = "09231", aktif = true),
+        Pengguna(uid = "ortu_01", nama = "Bapak Ahmad", email = "ortu_siswa01@scolarsia.ac.id", role = "ORANG_TUA", aktif = true)
+    )
+
+    val activeUserList = if (userList.isNotEmpty()) userList else defaultUsers
+
     val filterOptions = listOf("Semua", "Guru", "Siswa", "Orang tua")
 
-    val filteredList = remember(userList, searchQuery, selectedFilter) {
-        userList.filter { user ->
+    val filteredList = remember(activeUserList, searchQuery, selectedFilter) {
+        activeUserList.filter { user ->
             val matchesSearch = searchQuery.isBlank() || user.nama.contains(searchQuery, ignoreCase = true) || user.email.contains(searchQuery, ignoreCase = true)
             val matchesFilter = when (selectedFilter) {
-                1 -> user.role.equals("guru", ignoreCase = true) || user.role.equals("TEACHER", ignoreCase = true)
+                1 -> user.role.equals("guru", ignoreCase = true) || user.role.equals("TEACHER", ignoreCase = true) || user.role.equals("wali_kelas", ignoreCase = true)
                 2 -> user.role.equals("siswa", ignoreCase = true) || user.role.equals("STUDENT", ignoreCase = true)
                 3 -> user.role.equals("orang_tua", ignoreCase = true) || user.role.equals("PARENT", ignoreCase = true)
                 else -> true
@@ -57,7 +67,7 @@ fun AdminPenggunaScreen(
             .navigationBarsPadding()
     ) {
         TopAppBar(
-            title = { Text("Pengguna", fontWeight = FontWeight.Bold) },
+            title = { Text("Kelola Akun Pengguna", fontWeight = FontWeight.Bold) },
             colors = TopAppBarDefaults.topAppBarColors(
                 containerColor = MaterialTheme.colorScheme.background,
                 scrolledContainerColor = MaterialTheme.colorScheme.background
@@ -72,7 +82,7 @@ fun AdminPenggunaScreen(
             OutlinedTextField(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
-                placeholder = { Text("Cari nama atau username", fontSize = 12.sp) },
+                placeholder = { Text("Cari nama atau email", fontSize = 12.sp) },
                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
@@ -156,23 +166,14 @@ fun AdminPenggunaScreen(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Button(
-                    onClick = { /* TODO */ },
-                    modifier = Modifier.weight(1f).height(48.dp),
-                    shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.surfaceVariant, contentColor = MaterialTheme.colorScheme.onSurface)
-                ) {
-                    Text("Kelola & relasi akun", fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                }
-
-                Button(
                     onClick = onDaftarkanAkunClick,
-                    modifier = Modifier.weight(1f).height(48.dp),
+                    modifier = Modifier.fillMaxWidth().height(48.dp),
                     shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = PrimaryBlue)
                 ) {
                     Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("Daftarkan akun", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Daftarkan Akun Baru", fontWeight = FontWeight.Bold, fontSize = 13.sp)
                 }
             }
 

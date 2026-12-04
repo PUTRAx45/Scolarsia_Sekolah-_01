@@ -145,7 +145,7 @@ fun MainApp(
             try {
                 withTimeoutOrNull(3000L) {
                     FirebaseEmulatorHelper.setupEmulators(context)
-                    SeedDataHelper.seedDatabase()
+                    SeedDataHelper.seedUsersIfNeeded()
                 }
             } catch (e: Exception) {
                 Log.w("ScolarsiaNet", "Inisialisasi emulator exception: ${e.message}")

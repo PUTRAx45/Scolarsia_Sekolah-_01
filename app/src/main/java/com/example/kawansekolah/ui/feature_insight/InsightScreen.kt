@@ -47,7 +47,7 @@ fun InsightScreen(
             isLoading = true
             errorMessage = null
 
-            val dummyClass = ScoreRepository.getDummyKelasList().firstOrNull() ?: com.example.kawansekolah.data.model.Kelas("cls_9a", "9-A", "guru_wali_01", "SMP", 9)
+            val dummyClass = ScoreRepository.getDummyKelasList().firstOrNull() ?: com.example.kawansekolah.data.model.Kelas("cls_xa", "X-A", "guru_wali_01", "SMA", 10)
             val penugasan = ScoreRepository.getPenugasanForTeacher(userId)
             val assignedTeacherId = penugasan?.teacherId ?: userId
             val subjectId = penugasan?.subjectId ?: "subj_matematika_9"

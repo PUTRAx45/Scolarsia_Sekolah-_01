@@ -192,7 +192,7 @@ fun BerandaScreen(
                         ) {
                             Column(modifier = Modifier.padding(20.dp)) {
                                 Text(
-                                    text = "REKAPITULASI KELAS 9-A",
+                                    text = "REKAPITULASI KELAS X-A",
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = ColorWhite.copy(alpha = 0.85f)
@@ -244,7 +244,7 @@ fun BerandaScreen(
                                     color = ColorWhite
                                 )
                                 Text(
-                                    text = "SMP Kelas 9-A • Peringkat 3 dari 32 siswa",
+                                    text = "SMA Kelas X-A • Peringkat 3 dari 32 siswa",
                                     fontSize = 12.sp,
                                     color = ColorWhite.copy(alpha = 0.9f)
                                 )

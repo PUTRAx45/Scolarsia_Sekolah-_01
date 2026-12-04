@@ -77,19 +77,19 @@ fun WaliProfilScreen(
         if (candidate.isNotBlank()) candidate else "walikelas@scolarsia.sch.id"
     }
 
-    val roleLabel = "Guru Bahasa Indonesia & Matematika • Wali Kelas 9-A"
+    val roleLabel = "Guru Bahasa Indonesia & Matematika • Wali Kelas X-A"
 
     // Informasi Mengajar / Perwalian
     val schoolLevel = remember(teacherProfile, userSession) {
         val lvl = teacherProfile?.schoolLevel?.ifBlank { userSession?.schoolLevel }
             ?: userSession?.schoolLevel.orEmpty()
-        if (lvl.isNotBlank()) lvl else "SMP"
+        if (lvl.isNotBlank()) lvl else "SMA"
     }
 
     val homeroomClass = remember(teacherProfile, userSession) {
         val cls = teacherProfile?.classesTaught?.firstOrNull { it != "-" && it.isNotBlank() }
             ?: userSession?.className.orEmpty()
-        if (cls.isNotBlank()) "Kelas $cls" else "Kelas 9-A"
+        if (cls.isNotBlank()) "Kelas $cls" else "Kelas X-A"
     }
 
     val subjectsTaught = remember(teacherProfile) {
