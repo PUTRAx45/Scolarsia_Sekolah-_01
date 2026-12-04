@@ -11,6 +11,8 @@ import com.example.kawansekolah.domain.AccessPolicy
 import com.example.kawansekolah.domain.ScoreValidator
 import com.google.firebase.Firebase
 import com.google.firebase.firestore.firestore
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -23,16 +25,43 @@ object ScoreRepository {
     private val localScores = mutableListOf<Score>()
     private val localPenugasan = mutableListOf<Penugasan>()
 
+    private val _scoresState = MutableStateFlow<List<Score>>(emptyList())
+    val scoresState: StateFlow<List<Score>> get() = _scoresState
+
     init {
-        localScores.addAll(
-            listOf(
-                Score("sc_1", "std_1", "Ahmad Budi", "guru_smp_01", "subj_matematika_9", "cls_9a", "komp_1", "per_1", "KUIS_HARIAN", 92.5),
-                Score("sc_2", "std_2", "Siti Rahma", "guru_smp_01", "subj_matematika_9", "cls_9a", "komp_1", "per_1", "KARAKTER", 88.0),
-                Score("sc_3", "std_3", "Budi Pratama", "guru_smp_01", "subj_matematika_9", "cls_9a", "komp_1", "per_1", "KUIS_HARIAN", 78.5),
-                Score("sc_4", "std_4", "Dewi Lestari", "guru_smp_01", "subj_matematika_9", "cls_9a", "komp_1", "per_1", "KARAKTER", 75.0),
-                Score("sc_5", "std_5", "Eko Saputra", "guru_smp_01", "subj_matematika_9", "cls_9a", "komp_1", "per_1", "KUIS_HARIAN", 62.0)
-            )
+        val initialList = listOf(
+            Score("sc_1", "std_1", "Ahmad Budi", "guru_smp_01", "subj_matematika_9", "cls_9a", "komp_1", "per_1", "KUIS_HARIAN", 92.5),
+            Score("sc_2", "std_2", "Siti Rahma", "guru_smp_01", "subj_matematika_9", "cls_9a", "komp_1", "per_1", "KARAKTER", 88.0),
+            Score("sc_3", "std_3", "Budi Pratama", "guru_smp_01", "subj_matematika_9", "cls_9a", "komp_1", "per_1", "KUIS_HARIAN", 78.5),
+            Score("sc_4", "std_4", "Dewi Lestari", "guru_smp_01", "subj_matematika_9", "cls_9a", "komp_1", "per_1", "KARAKTER", 75.0),
+            Score("sc_5", "std_5", "Eko Saputra", "guru_smp_01", "subj_matematika_9", "cls_9a", "komp_1", "per_1", "KUIS_HARIAN", 62.0)
         )
+        localScores.addAll(initialList)
+        _scoresState.value = localScores.toList()
+    }
+
+    fun clearLocalScores() {
+        localScores.clear()
+        _scoresState.value = emptyList()
+    }
+
+    fun normalizeClassId(classId: String): String {
+        val clean = classId.trim().uppercase()
+        return when {
+            clean.contains("9-A") || clean.contains("9A") || clean.contains("CLS_9A") -> "cls_9a"
+            clean.contains("9-B") || clean.contains("9B") || clean.contains("CLS_9B") -> "cls_9b"
+            else -> classId.trim()
+        }
+    }
+
+    fun normalizeSubjectId(subjectId: String): String {
+        val clean = subjectId.trim().lowercase()
+        return when {
+            clean.contains("indo") || clean.contains("bindo") -> "subj_bindo_9"
+            clean.contains("mat") || clean.contains("mtk") -> "subj_matematika_9"
+            clean.contains("ipa") || clean.contains("sains") -> "subj_ipa_9"
+            else -> subjectId.trim()
+        }
     }
 
     suspend fun saveScore(
@@ -50,13 +79,21 @@ object ScoreRepository {
         }
 
         return try {
+            val normClassId = normalizeClassId(score.classId)
+            val normSubjectId = normalizeSubjectId(score.subjectId)
             val scoreId = if (score.id.isBlank()) "sc_${System.currentTimeMillis()}_${(100..999).random()}" else score.id
-            val scoreToSave = score.copy(id = scoreId, timestamp = System.currentTimeMillis())
+            val scoreToSave = score.copy(
+                id = scoreId,
+                classId = normClassId,
+                subjectId = normSubjectId,
+                timestamp = System.currentTimeMillis()
+            )
 
             localScores.removeAll {
                 it.id == scoreToSave.id || (it.studentId == scoreToSave.studentId && it.subjectId == scoreToSave.subjectId && it.competenceId == scoreToSave.competenceId && it.scoreType == scoreToSave.scoreType)
             }
             localScores.add(scoreToSave)
+            _scoresState.value = localScores.toList()
 
             withTimeoutOrNull(2000L) {
                 try {
@@ -67,10 +104,18 @@ object ScoreRepository {
 
             Result.success(scoreId)
         } catch (e: Exception) {
+            val normClassId = normalizeClassId(score.classId)
+            val normSubjectId = normalizeSubjectId(score.subjectId)
             val scoreId = if (score.id.isBlank()) "sc_${System.currentTimeMillis()}" else score.id
-            val scoreToSave = score.copy(id = scoreId, timestamp = System.currentTimeMillis())
+            val scoreToSave = score.copy(
+                id = scoreId,
+                classId = normClassId,
+                subjectId = normSubjectId,
+                timestamp = System.currentTimeMillis()
+            )
             localScores.removeAll { it.id == scoreToSave.id }
             localScores.add(scoreToSave)
+            _scoresState.value = localScores.toList()
             Result.success(scoreId)
         }
     }
@@ -110,6 +155,9 @@ object ScoreRepository {
         classHomeroomTeacherId: String,
         assignedTeacherId: String
     ): List<Score> {
+        val normClassId = normalizeClassId(classId)
+        val normSubjectId = normalizeSubjectId(subjectId)
+
         if (!AccessPolicy.canViewClassScores(userRole, userId, classHomeroomTeacherId, assignedTeacherId)) {
             return emptyList()
         }
@@ -117,15 +165,15 @@ object ScoreRepository {
         return try {
             val snapshot = withTimeoutOrNull(2000L) {
                 firestore.collection("scores")
-                    .whereEqualTo("classId", classId)
-                    .whereEqualTo("subjectId", subjectId)
+                    .whereEqualTo("classId", normClassId)
+                    .whereEqualTo("subjectId", normSubjectId)
                     .get()
                     .await()
             }
             val list = snapshot?.toObjects(Score::class.java) ?: emptyList()
-            if (list.isNotEmpty()) list else localScores.filter { it.classId == classId && it.subjectId == subjectId }
+            if (list.isNotEmpty()) list else localScores.filter { it.classId == normClassId && it.subjectId == normSubjectId }
         } catch (_: Exception) {
-            localScores.filter { it.classId == classId && it.subjectId == subjectId }
+            localScores.filter { it.classId == normClassId && it.subjectId == normSubjectId }
         }
     }
 
@@ -153,34 +201,36 @@ object ScoreRepository {
     }
 
     private suspend fun fetchClassScoresInternal(classId: String): List<Score> {
+        val normClassId = normalizeClassId(classId)
         return try {
             val snapshot = withTimeoutOrNull(2000L) {
                 firestore.collection("scores")
-                    .whereEqualTo("classId", classId)
+                    .whereEqualTo("classId", normClassId)
                     .get()
                     .await()
             }
             val list = snapshot?.toObjects(Score::class.java) ?: emptyList()
-            if (list.isNotEmpty()) list else localScores.filter { it.classId == classId }
+            if (list.isNotEmpty()) list else localScores.filter { it.classId == normClassId }
         } catch (_: Exception) {
-            localScores.filter { it.classId == classId }
+            localScores.filter { it.classId == normClassId }
         }
     }
 
     suspend fun getAssignedSubjectIdsForTeacherAndClass(teacherId: String, classId: String): List<String> {
+        val normClassId = normalizeClassId(classId)
         return try {
             val snapshot = withTimeoutOrNull(2000L) {
                 firestore.collection("penugasan")
                     .whereEqualTo("teacherId", teacherId)
-                    .whereEqualTo("classId", classId)
+                    .whereEqualTo("classId", normClassId)
                     .get()
                     .await()
             }
             val list = snapshot?.toObjects(Penugasan::class.java) ?: emptyList()
             val ids = list.map { it.subjectId }
-            if (ids.isNotEmpty()) ids else localPenugasan.filter { it.teacherId == teacherId && it.classId == classId }.map { it.subjectId }
+            if (ids.isNotEmpty()) ids else localPenugasan.filter { it.teacherId == teacherId && it.classId == normClassId }.map { it.subjectId }
         } catch (_: Exception) {
-            localPenugasan.filter { it.teacherId == teacherId && it.classId == classId }.map { it.subjectId }
+            localPenugasan.filter { it.teacherId == teacherId && it.classId == normClassId }.map { it.subjectId }
         }
     }
 
@@ -210,27 +260,34 @@ object ScoreRepository {
     }
 
     fun getDummyStudentsList(classId: String = ""): List<Student> {
-        val targetClassId = classId.ifBlank { "cls_9a" }
-        return listOf(
-            Student("std_1", "Ahmad Budi", "1001", targetClassId),
-            Student("std_2", "Siti Rahma", "1002", targetClassId),
-            Student("std_3", "Budi Pratama", "1003", targetClassId),
-            Student("std_4", "Dewi Lestari", "1004", targetClassId),
-            Student("std_5", "Eko Saputra", "1005", targetClassId)
-        )
+        val normClassId = normalizeClassId(classId.ifBlank { "cls_9a" })
+        val matchingScores = localScores.filter { it.classId == normClassId }
+        if (matchingScores.isNotEmpty()) {
+            return matchingScores.map { score ->
+                Student(
+                    id = score.studentId,
+                    name = score.studentName.ifBlank { "Siswa ${score.studentId}" },
+                    nis = score.studentId,
+                    classId = score.classId
+                )
+            }.distinctBy { it.id }
+        }
+        return emptyList()
     }
 
     fun getDummySubjectsList(): List<SubjectEntity> {
         return listOf(
+            SubjectEntity("subj_bindo_9", "guru_smp_01", "Bahasa Indonesia", "SMP", 9),
             SubjectEntity("subj_matematika_9", "guru_smp_01", "Matematika", "SMP", 9),
             SubjectEntity("subj_ipa_9", "guru_smp_01", "IPA Terpadu", "SMP", 9)
         )
     }
 
     fun getDummyKompetensiList(subjectId: String = ""): List<Kompetensi> {
+        val normSubjId = normalizeSubjectId(subjectId)
         return listOf(
-            Kompetensi("komp_1", "subj_matematika_9", "3.1", "Aritmatika & Aljabar"),
-            Kompetensi("komp_2", "subj_matematika_9", "3.2", "Geometri & Pengukuran")
+            Kompetensi("komp_1", normSubjId, "3.1", "Aritmatika & Aljabar"),
+            Kompetensi("komp_2", normSubjId, "3.2", "Geometri & Pengukuran")
         )
     }
 

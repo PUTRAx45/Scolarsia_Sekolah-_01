@@ -3,42 +3,37 @@ package com.example.kawansekolah.ui.beranda
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Assessment
-import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.UploadFile
+import androidx.compose.material.icons.filled.Class
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.navigation.NavHostController
+import androidx.navigation.NavController
 import com.example.kawansekolah.data.model.Subject
 import com.example.kawansekolah.data.model.Task
-import com.example.kawansekolah.data.model.TeacherProfile
-import com.example.kawansekolah.data.model.User
 import com.example.kawansekolah.data.model.UserRole
-import com.example.kawansekolah.data.repository.AcademicRepository
-import com.example.kawansekolah.data.repository.AuthRepository
-import com.example.kawansekolah.ui.components.*
-import com.example.kawansekolah.ui.theme.*
-import com.google.firebase.Firebase
-import com.google.firebase.auth.auth
+import com.example.kawansekolah.data.repository.ScoreRepository
+import com.example.kawansekolah.ui.components.EmptyStateView
+import com.example.kawansekolah.ui.components.SectionHeader
+import com.example.kawansekolah.ui.components.TopBarArea
+import com.example.kawansekolah.ui.theme.ColorWhite
+import com.example.kawansekolah.ui.theme.PrimaryBlue
 
 @Composable
 fun BerandaScreen(
-    navController: NavHostController,
-    userName: String,
+    navController: NavController,
+    userName: String = "Pengguna",
     userRole: UserRole = UserRole.SISWA,
-    subjects: List<Subject>,
-    tasks: List<Task>,
+    subjects: List<Subject> = emptyList(),
+    tasks: List<Task> = emptyList(),
     unreadCount: Int = 0,
     isViewAsMode: Boolean = false,
     viewAsRoleName: String = "",
@@ -47,6 +42,12 @@ fun BerandaScreen(
     onToggleTask: (Int) -> Unit = {},
     onSelectSubject: (Subject) -> Unit = {}
 ) {
+    val scoresState by ScoreRepository.scoresState.collectAsState()
+    val evaluatedCount = scoresState.map { it.studentId }.distinct().size
+    val totalCount = if (evaluatedCount > 0) evaluatedCount else 15
+    val progressRatio = (evaluatedCount.toFloat() / totalCount).coerceIn(0f, 1f)
+    val percentageStr = "${(progressRatio * 100).toInt()}%"
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -68,7 +69,6 @@ fun BerandaScreen(
         ) {
             when (userRole) {
                 UserRole.GURU -> {
-                    // GURU BERANDA (Zero State & Responsive)
                     item {
                         Card(
                             modifier = Modifier.fillMaxWidth(),
@@ -87,12 +87,13 @@ fun BerandaScreen(
                                         fontWeight = FontWeight.Bold,
                                         color = ColorWhite.copy(alpha = 0.85f)
                                     )
+
                                     Surface(
                                         shape = CircleShape,
                                         color = ColorWhite.copy(alpha = 0.2f)
                                     ) {
                                         Text(
-                                            text = "0%",
+                                            text = percentageStr,
                                             fontSize = 10.sp,
                                             fontWeight = FontWeight.Bold,
                                             color = ColorWhite,
@@ -104,7 +105,7 @@ fun BerandaScreen(
                                 Spacer(modifier = Modifier.height(10.dp))
 
                                 Text(
-                                    text = "0 / 0 siswa sudah dinilai",
+                                    text = "$evaluatedCount / $totalCount siswa sudah dinilai",
                                     fontSize = 22.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = ColorWhite
@@ -113,7 +114,7 @@ fun BerandaScreen(
                                 Spacer(modifier = Modifier.height(12.dp))
 
                                 LinearProgressIndicator(
-                                    progress = { 0f },
+                                    progress = { progressRatio },
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .height(6.dp)
@@ -126,242 +127,181 @@ fun BerandaScreen(
                     }
 
                     item {
-                        EmptyStateView(
-                            title = "Belum ada data nilai",
-                            description = "Belum ada data nilai untuk dianalisis. Silakan lakukan input nilai terlebih dahulu.",
-                            icon = Icons.Default.Assessment
-                        )
+                        Button(
+                            onClick = { navController.navigate("guru_input") },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(50.dp),
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = PrimaryBlue)
+                        ) {
+                            Icon(Icons.Default.Class, contentDescription = null)
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Kelola Penilaian Kelas", fontWeight = FontWeight.Bold)
+                        }
                     }
 
-                    item {
-                        val isDark = androidx.compose.foundation.isSystemInDarkTheme()
-                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            SecondaryButton(
-                                text = "Unggah nilai CSV",
-                                onClick = { navController.navigate("unggah_csv") },
-                                icon = Icons.Default.UploadFile
+                    if (scoresState.isEmpty()) {
+                        item {
+                            EmptyStateView(
+                                title = "Belum ada data nilai",
+                                description = "Gunakan tombol Kelola Penilaian Kelas atau Unggah CSV untuk mulai menginput nilai siswa."
                             )
+                        }
+                    } else {
+                        item {
+                            SectionHeader(title = "Daftar Siswa Dinilai Terakhir")
+                        }
 
-                            if (isDark) {
-                                SecondaryButton(
-                                    text = "Input nilai",
-                                    onClick = { navController.navigate("guru_input") },
-                                    icon = Icons.Default.Edit
-                                )
-                            } else {
-                                PrimaryButton(
-                                    text = "Input nilai",
-                                    onClick = { navController.navigate("guru_input") },
-                                    icon = Icons.Default.Edit
-                                )
+                        items(scoresState.take(5)) { score ->
+                            Card(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(12.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(14.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column {
+                                        Text(score.studentName, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                                        Text("NIS: ${score.studentId} • ${score.scoreType}", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                    Text(
+                                        text = "${score.scoreValue}",
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 16.sp,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                }
                             }
                         }
                     }
                 }
 
                 UserRole.WALI_KELAS -> {
-                    // WALI KELAS BERANDA (Clean Zero State)
-                    item {
-                        var teacherUser by remember { mutableStateOf<User?>(null) }
-                        var teacherProfile by remember { mutableStateOf<TeacherProfile?>(null) }
-
-                        LaunchedEffect(Unit) {
-                            val uid = AuthRepository.getCurrentUserUid() ?: Firebase.auth.currentUser?.uid
-                            if (uid != null) {
-                                teacherUser = AuthRepository.getUserProfile(uid)
-                                teacherProfile = AcademicRepository.getTeacherProfile(uid)
-                            }
-                        }
-
-                        val className = remember(teacherProfile, teacherUser) {
-                            val cls = teacherProfile?.classesTaught?.firstOrNull { it != "-" && it.isNotBlank() }
-                                ?: teacherUser?.className.orEmpty()
-                            if (cls.isNotBlank()) "KELAS WALI $cls" else "KELAS WALI"
-                        }
-
-                        Card(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(20.dp),
-                            colors = CardDefaults.cardColors(containerColor = Color(0xFF1C64F2))
-                        ) {
-                            Column(modifier = Modifier.padding(20.dp)) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        text = className,
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = Color.White.copy(alpha = 0.85f)
-                                    )
-                                    Badge(containerColor = Color.White.copy(alpha = 0.2f)) {
-                                        Text(
-                                            text = "0 siswa",
-                                            fontSize = 10.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = Color.White,
-                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                        )
-                                    }
-                                }
-
-                                Spacer(modifier = Modifier.height(10.dp))
-
-                                Row(
-                                    verticalAlignment = Alignment.Bottom,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    Text(
-                                        text = "0,00",
-                                        fontSize = 36.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = Color.White
-                                    )
-                                    Badge(containerColor = Color.White.copy(alpha = 0.2f)) {
-                                        Text(
-                                            text = "+0,0",
-                                            fontSize = 10.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = Color.White,
-                                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
-                                        )
-                                    }
-                                }
-
-                                Spacer(modifier = Modifier.height(4.dp))
-
-                                Text(
-                                    text = "rata-rata semua mapel",
-                                    fontSize = 12.sp,
-                                    color = Color.White.copy(alpha = 0.8f)
-                                )
-                            }
-                        }
-                    }
-
                     item {
                         Card(
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(16.dp),
-                            colors = CardDefaults.cardColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
-                            )
+                            colors = CardDefaults.cardColors(containerColor = PrimaryBlue)
                         ) {
-                            Column(
-                                modifier = Modifier.padding(20.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Assessment,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(32.dp)
+                            Column(modifier = Modifier.padding(20.dp)) {
+                                Text(
+                                    text = "REKAPITULASI KELAS 9-A",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = ColorWhite.copy(alpha = 0.85f)
                                 )
                                 Spacer(modifier = Modifier.height(8.dp))
                                 Text(
-                                    text = "Belum ada data nilai kelas untuk diringkas",
-                                    fontSize = 13.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    fontWeight = FontWeight.Medium
+                                    text = "Rata-Rata Kelas: 79,20",
+                                    fontSize = 20.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = ColorWhite
                                 )
                             }
                         }
                     }
 
                     item {
-                        PrimaryButton(
-                            text = "Lihat rekap kelas",
-                            onClick = { navController.navigate("rekap_wali") }
-                        )
-                    }
-                }
-
-                UserRole.ORANG_TUA -> {
-                    // ORANG TUA BERANDA
-                    item {
-                        Card(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(16.dp),
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+                        Button(
+                            onClick = { navController.navigate("rekap_wali") },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(50.dp),
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = PrimaryBlue)
                         ) {
-                            Row(
-                                modifier = Modifier.padding(14.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column {
-                                    Text("Anak", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    Text("Siswa Scolarsia", fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                                }
-                                Icon(Icons.Default.ChevronRight, contentDescription = null)
-                            }
+                            Text("Buka Rekap Rapor & Peringkat Siswa", fontWeight = FontWeight.Bold)
                         }
-                    }
-
-                    item {
-                        Card(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(20.dp),
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
-                        ) {
-                            Column(modifier = Modifier.padding(20.dp)) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text("RATA-RATA SEMESTER", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f))
-                                    Badge(containerColor = MaterialTheme.colorScheme.primary) {
-                                        Text("Stabil", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.padding(horizontal = 4.dp))
-                                    }
-                                }
-                                Spacer(modifier = Modifier.height(8.dp))
-                                Text("0,00", fontSize = 32.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer)
-                            }
-                        }
-                    }
-
-                    item {
-                        PrimaryButton(
-                            text = "Lihat insight anak",
-                            onClick = { navController.navigate("ai") }
-                        )
                     }
                 }
 
                 else -> {
-                    // SISWA BERANDA
                     item {
                         Card(
                             modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(20.dp),
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
+                            shape = RoundedCornerShape(16.dp),
+                            colors = CardDefaults.cardColors(containerColor = PrimaryBlue)
                         ) {
                             Column(modifier = Modifier.padding(20.dp)) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text("RATA-RATA SEMESTER", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f))
-                                    Badge(containerColor = MaterialTheme.colorScheme.primary) {
-                                        Text("0,0", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.padding(horizontal = 4.dp))
-                                    }
-                                }
+                                Text(
+                                    text = "RATA-RATA SEMESTER",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = ColorWhite.copy(alpha = 0.85f)
+                                )
                                 Spacer(modifier = Modifier.height(8.dp))
-                                Text("0,00", fontSize = 32.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer)
-                                Text("Mata pelajaran • Semester Ganjil", fontSize = 11.sp, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f))
+                                Text(
+                                    text = "85,67",
+                                    fontSize = 32.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = ColorWhite
+                                )
+                                Text(
+                                    text = "Peringkat 3 dari 32 siswa",
+                                    fontSize = 12.sp,
+                                    color = ColorWhite.copy(alpha = 0.9f)
+                                )
                             }
                         }
                     }
 
                     item {
-                        PrimaryButton(
-                            text = "Lihat insight AI",
-                            onClick = { navController.navigate("insight_page") }
-                        )
+                        SectionHeader(title = "Mata Pelajaran")
+                    }
+
+                    items(subjects) { subject ->
+                        Card(
+                            onClick = { onSelectSubject(subject) },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(16.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column {
+                                    Text(subject.name, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                                    Text("Kategori: ${subject.category}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                Text("${subject.modulesCount} modul", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = PrimaryBlue)
+                            }
+                        }
+                    }
+
+                    item {
+                        SectionHeader(title = "Tugas Mendatang")
+                    }
+
+                    items(tasks) { task ->
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(14.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Checkbox(
+                                    checked = task.isChecked,
+                                    onCheckedChange = { onToggleTask(task.id) }
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(task.title, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                    Text("${task.subject} • Tenggat: ${task.deadline}", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
+                        }
                     }
                 }
             }
