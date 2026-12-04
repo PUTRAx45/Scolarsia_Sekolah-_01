@@ -7,6 +7,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Assessment
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Class
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -216,6 +218,92 @@ fun BerandaScreen(
                             colors = ButtonDefaults.buttonColors(containerColor = PrimaryBlue)
                         ) {
                             Text("Buka Rekap Rapor & Peringkat Siswa", fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+
+                UserRole.ORANG_TUA -> {
+                    item {
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(16.dp),
+                            colors = CardDefaults.cardColors(containerColor = PrimaryBlue)
+                        ) {
+                            Column(modifier = Modifier.padding(20.dp)) {
+                                Text(
+                                    text = "PERKEMBANGAN NILAI ANAK (Andi Pratama)",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = ColorWhite.copy(alpha = 0.85f)
+                                )
+                                Spacer(modifier = Modifier.height(8.dp))
+                                Text(
+                                    text = "85,67",
+                                    fontSize = 32.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = ColorWhite
+                                )
+                                Text(
+                                    text = "SMP Kelas 9-A • Peringkat 3 dari 32 siswa",
+                                    fontSize = 12.sp,
+                                    color = ColorWhite.copy(alpha = 0.9f)
+                                )
+                            }
+                        }
+                    }
+
+                    item {
+                        Button(
+                            onClick = { navController.navigate("nilai") },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(50.dp),
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = PrimaryBlue)
+                        ) {
+                            Icon(Icons.Default.Assessment, contentDescription = null)
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Lihat Nilai Lengkap Anak", fontWeight = FontWeight.Bold)
+                        }
+                    }
+
+                    item {
+                        OutlinedButton(
+                            onClick = { navController.navigate("ai") },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(50.dp),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = PrimaryBlue)
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Tanyakan Ke AI Analytics Orang Tua", fontWeight = FontWeight.Bold, color = PrimaryBlue)
+                        }
+                    }
+
+                    item {
+                        SectionHeader(title = "Mata Pelajaran Anak")
+                    }
+
+                    items(subjects) { subject ->
+                        Card(
+                            onClick = { onSelectSubject(subject) },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(16.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column {
+                                    Text(subject.name, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                                    Text("Kategori: ${subject.category}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                Text("${subject.modulesCount} modul", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = PrimaryBlue)
+                            }
                         }
                     }
                 }
