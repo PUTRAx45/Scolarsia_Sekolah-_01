@@ -320,7 +320,7 @@ fun NilaiScreen(
             title = { Text("Input Nilai Sub-Materi (Guru)") },
             text = {
                 Column {
-                    Text("Pilih Siswa: Ahmad Budi (X-A)", fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    Text("Pilih Siswa: Ahmad Budi (9-A)", fontSize = 13.sp, fontWeight = FontWeight.Bold)
                     Text("Mapel: ${uiState.selectedSubjectName}", fontSize = 12.sp)
                     Spacer(modifier = Modifier.height(12.dp))
                     OutlinedTextField(value = "90", onValueChange = {}, label = { Text("Nilai Aritmatika (Bobot 1.0)") })

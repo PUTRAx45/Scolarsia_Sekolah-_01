@@ -31,7 +31,7 @@ data class AiChatUiState(
     val currentUser: User? = null,
     val students: List<User> = emptyList(),
     val selectedStudent: User? = null,
-    val selectedStudentName: String = "Ahmad Budi (X-A)",
+    val selectedStudentName: String = "Ahmad Budi (9-A)",
     val subjects: List<SubjectEntity> = emptyList(),
     val selectedSubjectName: String = "Matematika",
     val chatMessages: List<ChatMessage> = emptyList(),
@@ -53,7 +53,7 @@ class AiChatViewModel : ViewModel() {
         if (isInitialized) return
         isInitialized = true
 
-        val initialName = if (userRole == UserRole.GURU) "Ahmad Budi (X-A)" else userName
+        val initialName = if (userRole == UserRole.GURU) "Ahmad Budi (9-A)" else userName
         val initialBotMsg = ChatMessage(
             id = 1,
             isUser = false,

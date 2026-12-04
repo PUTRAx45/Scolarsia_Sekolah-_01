@@ -88,7 +88,7 @@ fun RekapNilaiScreen(
     val className = remember(teacherProfile, userSession) {
         val cls = teacherProfile?.classesTaught?.firstOrNull { it != "-" && it.isNotBlank() }
             ?: userSession?.className.orEmpty()
-        if (cls.isNotBlank()) "Kelas $cls" else "Kelas X-A"
+        if (cls.isNotBlank()) "Kelas $cls" else "Kelas 9-A"
     }
 
     val homeroomTeacherName = remember(teacherProfile, userSession) {

@@ -71,7 +71,7 @@ fun UnggahCsvScreen(
     val subjectsList = remember { ScoreRepository.getDummySubjectsList() }
     val periodeList = remember { ScoreRepository.getDummyPeriodeList() }
 
-    val defaultClass = Kelas("cls_xa", "Kelas X-A", "guru_wali_01", "SMA", 10)
+    val defaultClass = Kelas("cls_9a", "Kelas 9-A", "guru_wali_01", "SMP", 9)
     val defaultSubject = SubjectEntity("subj_matematika_9", "guru_smp_01", "Matematika", "SMP", 9)
     val defaultPeriode = Periode("per_1", "Semester Ganjil 2026/2027", "Ganjil", "2026/2027")
     val defaultKompetensi = Kompetensi("komp_1", "subj_matematika_9", "3.1", "Aritmatika & Aljabar")

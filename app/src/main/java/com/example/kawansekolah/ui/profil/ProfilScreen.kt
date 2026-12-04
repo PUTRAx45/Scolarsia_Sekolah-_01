@@ -79,13 +79,13 @@ fun ProfilScreen(
         val lvl = teacherProfile?.schoolLevel?.ifBlank { userSession?.schoolLevel }
             ?: userSession?.schoolLevel?.ifBlank { "SMP" } ?: "SMP"
         val classes = teacherProfile?.classesTaught?.filter { it != "-" && it.isNotBlank() } ?: emptyList()
-        val clsStr = if (classes.isNotEmpty()) classes.joinToString(", ") else userSession?.className?.ifBlank { "X-A" } ?: "X-A"
+        val clsStr = if (classes.isNotEmpty()) classes.joinToString(", ") else userSession?.className?.ifBlank { "9-A" } ?: "9-A"
 
         when {
             lvl.isNotBlank() && clsStr.isNotBlank() -> "$lvl • Kelas $clsStr"
             lvl.isNotBlank() -> lvl
             clsStr.isNotBlank() -> "Kelas $clsStr"
-            else -> "SMA • Kelas X-A"
+            else -> "SMP • Kelas 9-A"
         }
     }
 
