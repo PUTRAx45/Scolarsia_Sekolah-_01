@@ -24,12 +24,18 @@ object DemoAccounts {
         "ortu_siswa01@scolarsia.ac.id" to DemoAccountInfo(
             password = "1o2r3a4n5g",
             allowedRoles = listOf(UserRole.ORANG_TUA)
+        ),
+        "demo.semua@scolarsia.ac.id" to DemoAccountInfo(
+            password = "1d2e3m4o5s",
+            allowedRoles = listOf(UserRole.ADMIN, UserRole.GURU, UserRole.WALI_KELAS, UserRole.SISWA, UserRole.ORANG_TUA),
+            isSuperAdmin = true
         )
     )
 
     fun getDemoAccountInfo(email: String): DemoAccountInfo? {
         val key = email.trim().lowercase()
-        return ALLOWED_ACCOUNTS[key]
+        val target = if (key == "demo.semua") "demo.semua@scolarsia.ac.id" else key
+        return ALLOWED_ACCOUNTS[target]
     }
 
     fun updateDemoPassword(email: String, newPass: String) {

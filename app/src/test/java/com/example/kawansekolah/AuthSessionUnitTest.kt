@@ -3,6 +3,7 @@ package com.example.kawansekolah
 import com.example.kawansekolah.data.model.User
 import com.example.kawansekolah.data.model.UserRole
 import com.example.kawansekolah.data.repository.AuthRepository
+import com.example.kawansekolah.demo.DemoAccounts
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -75,5 +76,17 @@ class AuthSessionUnitTest {
 
         val shouldApplyEmulator = hostTerisi.isNotBlank() || !isPhysicalDevice
         assertTrue("Emulator harus diterapkan jika alamat server terisi", shouldApplyEmulator)
+    }
+
+    @Test
+    fun `7 akun demo semua peran memiliki 5 peran`() {
+        val demoSemua = DemoAccounts.getDemoAccountInfo("demo.semua")
+        assertNotNull(demoSemua)
+        assertEquals(5, demoSemua?.allowedRoles?.size)
+        assertTrue(demoSemua?.allowedRoles?.contains(UserRole.ADMIN) == true)
+        assertTrue(demoSemua?.allowedRoles?.contains(UserRole.GURU) == true)
+        assertTrue(demoSemua?.allowedRoles?.contains(UserRole.WALI_KELAS) == true)
+        assertTrue(demoSemua?.allowedRoles?.contains(UserRole.SISWA) == true)
+        assertTrue(demoSemua?.allowedRoles?.contains(UserRole.ORANG_TUA) == true)
     }
 }
