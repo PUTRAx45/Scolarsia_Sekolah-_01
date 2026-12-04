@@ -41,7 +41,6 @@ import com.example.kawansekolah.BuildConfig
 import com.example.kawansekolah.R
 import com.example.kawansekolah.data.model.User
 import com.example.kawansekolah.data.model.UserRole
-import com.example.kawansekolah.ui.theme.TextMuted
 import com.example.kawansekolah.utils.DevHost
 import com.example.kawansekolah.utils.UserSessionManager
 
@@ -211,9 +210,20 @@ fun LoginScreen(
             OutlinedTextField(
                 value = identifierInput,
                 onValueChange = { identifierInput = it },
-                label = { Text(fieldLabel, fontSize = 13.sp) },
-                placeholder = { Text(emailPlaceholder, fontSize = 16.sp, color = TextMuted) },
-                textStyle = TextStyle(fontSize = 16.sp),
+                label = { Text(fieldLabel, fontSize = 12.sp) },
+                placeholder = {
+                    Text(
+                        text = emailPlaceholder,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Normal,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+                    )
+                },
+                textStyle = TextStyle(
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Normal,
+                    color = MaterialTheme.colorScheme.onSurface
+                ),
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedBorderColor = MaterialTheme.colorScheme.primary,
                     unfocusedBorderColor = MaterialTheme.colorScheme.outline,
@@ -242,9 +252,20 @@ fun LoginScreen(
             OutlinedTextField(
                 value = passwordInput,
                 onValueChange = { passwordInput = it },
-                label = { Text("Kata sandi", fontSize = 13.sp) },
-                placeholder = { Text(passwordPlaceholder, fontSize = 16.sp, color = TextMuted) },
-                textStyle = TextStyle(fontSize = 16.sp),
+                label = { Text("Kata sandi", fontSize = 12.sp) },
+                placeholder = {
+                    Text(
+                        text = passwordPlaceholder,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Normal,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+                    )
+                },
+                textStyle = TextStyle(
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Normal,
+                    color = MaterialTheme.colorScheme.onSurface
+                ),
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedBorderColor = MaterialTheme.colorScheme.primary,
                     unfocusedBorderColor = MaterialTheme.colorScheme.outline,
