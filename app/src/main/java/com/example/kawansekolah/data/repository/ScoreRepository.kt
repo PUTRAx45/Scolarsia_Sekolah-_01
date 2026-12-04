@@ -30,11 +30,11 @@ object ScoreRepository {
 
     init {
         val initialList = listOf(
-            Score("sc_1", "std_1", "Ahmad Budi", "guru_smp_01", "subj_matematika_9", "cls_9a", "komp_1", "per_1", "KUIS_HARIAN", 92.5),
-            Score("sc_2", "std_2", "Siti Rahma", "guru_smp_01", "subj_matematika_9", "cls_9a", "komp_1", "per_1", "KARAKTER", 88.0),
-            Score("sc_3", "std_3", "Budi Pratama", "guru_smp_01", "subj_matematika_9", "cls_9a", "komp_1", "per_1", "KUIS_HARIAN", 78.5),
-            Score("sc_4", "std_4", "Dewi Lestari", "guru_smp_01", "subj_matematika_9", "cls_9a", "komp_1", "per_1", "KARAKTER", 75.0),
-            Score("sc_5", "std_5", "Eko Saputra", "guru_smp_01", "subj_matematika_9", "cls_9a", "komp_1", "per_1", "KUIS_HARIAN", 62.0)
+            Score("sc_1", "09231", "Ahmad Budi", "guru_smp_01", "subj_matematika_10", "cls_xa", "komp_1", "per_1", "KUIS_HARIAN", 92.5),
+            Score("sc_2", "std_2", "Siti Rahma", "guru_smp_01", "subj_matematika_10", "cls_xa", "komp_1", "per_1", "KARAKTER", 88.0),
+            Score("sc_3", "std_3", "Budi Pratama", "guru_smp_01", "subj_matematika_10", "cls_xa", "komp_1", "per_1", "KUIS_HARIAN", 78.5),
+            Score("sc_4", "std_4", "Dewi Lestari", "guru_smp_01", "subj_matematika_10", "cls_xa", "komp_1", "per_1", "KARAKTER", 75.0),
+            Score("sc_5", "std_5", "Eko Saputra", "guru_smp_01", "subj_matematika_10", "cls_xa", "komp_1", "per_1", "KUIS_HARIAN", 62.0)
         )
         localScores.addAll(initialList)
         _scoresState.value = localScores.toList()
@@ -48,8 +48,8 @@ object ScoreRepository {
     fun normalizeClassId(classId: String): String {
         val clean = classId.trim().uppercase()
         return when {
-            clean.contains("9-A") || clean.contains("9A") || clean.contains("CLS_9A") -> "cls_9a"
-            clean.contains("9-B") || clean.contains("9B") || clean.contains("CLS_9B") -> "cls_9b"
+            clean.contains("X-A") || clean.contains("XA") || clean.contains("CLS_XA") || clean.contains("9-A") || clean.contains("9A") || clean.contains("CLS_9A") -> "cls_xa"
+            clean.contains("X-B") || clean.contains("XB") || clean.contains("CLS_XB") -> "cls_xb"
             else -> classId.trim()
         }
     }
@@ -57,9 +57,10 @@ object ScoreRepository {
     fun normalizeSubjectId(subjectId: String): String {
         val clean = subjectId.trim().lowercase()
         return when {
-            clean.contains("indo") || clean.contains("bindo") -> "subj_bindo_9"
-            clean.contains("mat") || clean.contains("mtk") -> "subj_matematika_9"
-            clean.contains("ipa") || clean.contains("sains") -> "subj_ipa_9"
+            clean.contains("mat") || clean.contains("mtk") -> "subj_matematika_10"
+            clean.contains("indo") || clean.contains("bindo") -> "subj_bindo_10"
+            clean.contains("ipa") || clean.contains("sains") -> "subj_ipa_10"
+            clean.contains("ips") || clean.contains("sosial") -> "subj_ips_10"
             else -> subjectId.trim()
         }
     }
@@ -188,7 +189,7 @@ object ScoreRepository {
         }
         if (matching.isNotEmpty()) return matching
 
-        return localScores.filter { it.studentId == "std_1" || it.studentName.contains("Ahmad", ignoreCase = true) }
+        return localScores.filter { it.studentId == "09231" || it.studentId == "std_1" || it.studentName.contains("Ahmad", ignoreCase = true) }
     }
 
     suspend fun getScoresForClass(
@@ -254,13 +255,13 @@ object ScoreRepository {
 
     fun getDummyKelasList(): List<Kelas> {
         return listOf(
-            Kelas("cls_9a", "Kelas 9-A", "guru_wali_01", "SMP", 9),
-            Kelas("cls_9b", "Kelas 9-B", "guru_wali_01", "SMP", 9)
+            Kelas("cls_xa", "Kelas X-A", "guru_wali_01", "SMA", 10),
+            Kelas("cls_xb", "Kelas X-B", "guru_wali_01", "SMA", 10)
         )
     }
 
     fun getDummyStudentsList(classId: String = ""): List<Student> {
-        val normClassId = normalizeClassId(classId.ifBlank { "cls_9a" })
+        val normClassId = normalizeClassId(classId.ifBlank { "cls_xa" })
         val matchingScores = localScores.filter { it.classId == normClassId }
         if (matchingScores.isNotEmpty()) {
             return matchingScores.map { score ->
@@ -277,9 +278,10 @@ object ScoreRepository {
 
     fun getDummySubjectsList(): List<SubjectEntity> {
         return listOf(
-            SubjectEntity("subj_bindo_9", "guru_smp_01", "Bahasa Indonesia", "SMP", 9),
-            SubjectEntity("subj_matematika_9", "guru_smp_01", "Matematika", "SMP", 9),
-            SubjectEntity("subj_ipa_9", "guru_smp_01", "IPA Terpadu", "SMP", 9)
+            SubjectEntity("subj_matematika_10", "guru_smp_01", "Matematika", "SMA", 10),
+            SubjectEntity("subj_bindo_10", "guru_smp_01", "Bahasa Indonesia", "SMA", 10),
+            SubjectEntity("subj_ipa_10", "guru_smp_01", "IPA", "SMA", 10),
+            SubjectEntity("subj_ips_10", "guru_smp_01", "IPS", "SMA", 10)
         )
     }
 

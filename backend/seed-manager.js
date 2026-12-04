@@ -18,11 +18,10 @@ const db = admin.firestore();
 
 const DUMMY_USERS = [
   { uid: 'admin_01', email: 'admin12@scolarsia.ac.id', name: 'Arif Setiawan, S.Kom.', roles: ['ADMIN'], isSuperAdmin: true, password: '1a2d3m4i5n' },
-  { uid: 'guru_01', email: 'guru12@scolarsia.ac.id', name: 'Budi Santoso, S.Pd.', roles: ['GURU', 'WALI_KELAS'], classes: ['9-A', '9-B'], password: '1g2u3r4u' },
-  { uid: 'wali_01', email: 'walikelas12@scolarsia.ac.id', name: 'Siti Aminah, M.Pd.', roles: ['WALI_KELAS', 'GURU'], classes: ['9-A'], password: '1w2a3l4i' },
-  { uid: 'siswa_01', email: 'siswa01@scolarsia.ac.id', name: 'Ahmad Budi', roles: ['SISWA'], nis: '09231', class: '9-A', password: '1s2i3w4a' },
-  { uid: 'ortu_01', email: 'ortu_siswa01@scolarsia.ac.id', name: 'Bapak Ahmad', roles: ['ORANG_TUA'], studentId: 'siswa_01', password: '1o2r3a4n5g' },
-  { uid: 'demo_semua_01', email: 'demo.semua@scolarsia.ac.id', name: 'Pengguna Demo Semua Peran', roles: ['ADMIN', 'GURU', 'WALI_KELAS', 'SISWA', 'ORANG_TUA'], isSuperAdmin: true, password: '1d2e3m4o5s' }
+  { uid: 'guru_01', email: 'guru12@scolarsia.ac.id', name: 'Budi Santoso, S.Pd.', roles: ['GURU', 'WALI_KELAS'], classes: ['X-A'], subjects: ['Matematika', 'Bahasa Indonesia'], password: '1g2u3r4u' },
+  { uid: 'wali_01', email: 'walikelas12@scolarsia.ac.id', name: 'Nining Suriyem, M.Pd.', roles: ['WALI_KELAS', 'GURU'], classes: ['X-A'], subjects: ['IPA', 'IPS'], password: '1w2a3l4i' },
+  { uid: 'siswa_01', email: 'siswa01@scolarsia.ac.id', name: 'Ahmad Budi', roles: ['SISWA'], nis: '09231', class: 'X-A', password: '1s2i3w4a' },
+  { uid: 'ortu_01', email: 'ortu_siswa01@scolarsia.ac.id', name: 'Bapak Ahmad', roles: ['ORANG_TUA'], studentId: '09231', password: '1o2r3a4n5g' }
 ];
 
 async function seedData() {
@@ -79,6 +78,15 @@ async function seedData() {
     }
   }
 
+  // Delete leftover demo.semua from Auth emulator if exists
+  try {
+    const demoSemua = await auth.getUserByEmail('demo.semua@scolarsia.ac.id');
+    if (demoSemua) {
+      await auth.deleteUser(demoSemua.uid);
+      console.log('🗑️ [Auth Seed] Menghapus akun lama demo.semua@scolarsia.ac.id');
+    }
+  } catch (_e) {}
+
   // 2. Seed Firestore Collections for Successful Users
   const batch = db.batch();
 
@@ -90,15 +98,15 @@ async function seedData() {
       namaLengkap: u.name,
       roles: u.roles,
       email: u.email,
-      nis: u.nis || '',
+      nis: u.nis || '09231',
       noHp: '08123456789',
       aktif: true,
       isActive: true,
       wajibGantiSandi: false,
-      namaSekolah: 'SMP Scolarsia 1',
-      jenjang: 'SMP',
-      kelasDiampu: u.classes || [],
-      studentIds: u.studentId ? [u.studentId] : ['siswa_01'],
+      namaSekolah: 'SMA Scolarsia 1',
+      jenjang: 'SMA',
+      kelasDiampu: u.classes || ['X-A'],
+      studentIds: u.studentId ? [u.studentId, '09231', 'siswa_01'] : ['09231', 'siswa_01'],
       isDummy: true,
       isSuperAdmin: u.isSuperAdmin || false,
       createdAt: Date.now()
@@ -108,8 +116,12 @@ async function seedData() {
     batch.set(db.collection('users').doc(u.uid), userDocData, { merge: true });
   }
 
-  // Sekolah & Tahun Ajaran & Periode
-  batch.set(db.collection('sekolah').doc('sekolah_01'), { id: 'sekolah_01', nama: 'SMP Scolarsia 1', isDummy: true });
+  // Delete demo.semua from Firestore
+  batch.delete(db.collection('pengguna').doc('demo_semua_01'));
+  batch.delete(db.collection('users').doc('demo_semua_01'));
+
+  // Sekolah & Tahun Ajaran & Periode (SMA X-A)
+  batch.set(db.collection('sekolah').doc('sekolah_01'), { id: 'sekolah_01', nama: 'SMA Scolarsia 1', jenjang: 'SMA', isDummy: true });
   batch.set(db.collection('tahunAjaran').doc('ta_2026'), { id: 'ta_2026', sekolahId: 'sekolah_01', nama: '2026/2027', aktif: true, isDummy: true });
   batch.set(db.collection('periode').doc('periode_ganjil'), {
     id: 'periode_ganjil',
@@ -123,7 +135,7 @@ async function seedData() {
   });
 
   await batch.commit();
-  console.log('✅ [Firestore Seed] Data pengguna dan metadata sekolah berhasil ditulis ke Firestore.');
+  console.log('✅ [Firestore Seed] Data pengguna SMA (Kelas X-A) dan metadata sekolah berhasil ditulis ke Firestore.');
 }
 
 if (require.main === module) {

@@ -1,5 +1,7 @@
 package com.example.kawansekolah.demo
 
+import android.util.Log
+import com.example.kawansekolah.BuildConfig
 import com.example.kawansekolah.data.model.UserRole
 
 object DemoAccounts {
@@ -24,18 +26,17 @@ object DemoAccounts {
         "ortu_siswa01@scolarsia.ac.id" to DemoAccountInfo(
             password = "1o2r3a4n5g",
             allowedRoles = listOf(UserRole.ORANG_TUA)
-        ),
-        "demo.semua@scolarsia.ac.id" to DemoAccountInfo(
-            password = "1d2e3m4o5s",
-            allowedRoles = listOf(UserRole.ADMIN, UserRole.GURU, UserRole.WALI_KELAS, UserRole.SISWA, UserRole.ORANG_TUA),
-            isSuperAdmin = true
         )
     )
 
     fun getDemoAccountInfo(email: String): DemoAccountInfo? {
+        if (!BuildConfig.DEBUG) return null
         val key = email.trim().lowercase()
-        val target = if (key == "demo.semua") "demo.semua@scolarsia.ac.id" else key
-        return ALLOWED_ACCOUNTS[target]
+        val account = ALLOWED_ACCOUNTS[key]
+        if (account != null) {
+            Log.w("DemoAccounts", "⚠️ Fallback akun demo digunakan untuk '$key' dalam mode DEBUG.")
+        }
+        return account
     }
 
     fun updateDemoPassword(email: String, newPass: String) {

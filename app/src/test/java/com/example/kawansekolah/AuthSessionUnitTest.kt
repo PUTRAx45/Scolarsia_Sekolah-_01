@@ -79,14 +79,12 @@ class AuthSessionUnitTest {
     }
 
     @Test
-    fun `7 akun demo semua peran memiliki 5 peran`() {
-        val demoSemua = DemoAccounts.getDemoAccountInfo("demo.semua")
-        assertNotNull(demoSemua)
-        assertEquals(5, demoSemua?.allowedRoles?.size)
-        assertTrue(demoSemua?.allowedRoles?.contains(UserRole.ADMIN) == true)
-        assertTrue(demoSemua?.allowedRoles?.contains(UserRole.GURU) == true)
-        assertTrue(demoSemua?.allowedRoles?.contains(UserRole.WALI_KELAS) == true)
-        assertTrue(demoSemua?.allowedRoles?.contains(UserRole.SISWA) == true)
-        assertTrue(demoSemua?.allowedRoles?.contains(UserRole.ORANG_TUA) == true)
+    fun `7 lima akun resmi terdaftar di DemoAccounts`() {
+        assertNotNull(DemoAccounts.ALLOWED_ACCOUNTS["admin12@scolarsia.ac.id"])
+        assertNotNull(DemoAccounts.ALLOWED_ACCOUNTS["guru12@scolarsia.ac.id"])
+        assertNotNull(DemoAccounts.ALLOWED_ACCOUNTS["walikelas12@scolarsia.ac.id"])
+        assertNotNull(DemoAccounts.ALLOWED_ACCOUNTS["siswa01@scolarsia.ac.id"])
+        assertNotNull(DemoAccounts.ALLOWED_ACCOUNTS["ortu_siswa01@scolarsia.ac.id"])
+        assertEquals(5, DemoAccounts.ALLOWED_ACCOUNTS.size)
     }
 }

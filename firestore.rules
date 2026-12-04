@@ -67,32 +67,32 @@ service cloud.firestore {
     match /keanggotaanKelas/{id} { allow read: if isSignedIn(); allow write: if isAdmin(); }
     match /relasiOrangTua/{id} { allow read: if isSignedIn(); allow write: if isAdmin(); }
 
-    // 5. Koleksi: nilai & koreksiNilai & scores & grades
+    // 5. Koleksi: nilai & koreksiNilai & scores & grades (Admin diblokir dari nilai siswa)
     match /nilai/{nilaiId} {
-      allow read: if isSignedIn() && (isTeacher() || isHomeroomTeacher() || isAdmin() || (isStudent() && resource.data.siswaUid == request.auth.uid) || (isParent() && resource.data.siswaUid in getUserData().studentIds));
-      allow write: if isSignedIn() && (isTeacher() || isAdmin());
+      allow read: if isSignedIn() && (isTeacher() || isHomeroomTeacher() || (isStudent() && (resource.data.studentId == request.auth.uid || resource.data.siswaUid == request.auth.uid)) || (isParent() && (resource.data.studentId in getUserData().studentIds || resource.data.siswaUid in getUserData().studentIds)));
+      allow write: if isSignedIn() && (isTeacher() || isHomeroomTeacher());
     }
 
     match /scores/{scoreId} {
-      allow read: if isSignedIn() && (isTeacher() || isHomeroomTeacher() || isAdmin() || (isStudent() && resource.data.siswaUid == request.auth.uid) || (isParent() && resource.data.siswaUid in getUserData().studentIds));
-      allow write: if isSignedIn() && (isTeacher() || isAdmin());
+      allow read: if isSignedIn() && (isTeacher() || isHomeroomTeacher() || (isStudent() && (resource.data.studentId == request.auth.uid || resource.data.siswaUid == request.auth.uid)) || (isParent() && (resource.data.studentId in getUserData().studentIds || resource.data.siswaUid in getUserData().studentIds)));
+      allow write: if isSignedIn() && (isTeacher() || isHomeroomTeacher());
     }
 
     match /grades/{gradeId} {
-      allow read: if isSignedIn() && (isTeacher() || isHomeroomTeacher() || isAdmin() || (isStudent() && resource.data.siswaUid == request.auth.uid) || (isParent() && resource.data.siswaUid in getUserData().studentIds));
-      allow write: if isSignedIn() && (isTeacher() || isAdmin());
+      allow read: if isSignedIn() && (isTeacher() || isHomeroomTeacher() || (isStudent() && (resource.data.studentId == request.auth.uid || resource.data.siswaUid == request.auth.uid)) || (isParent() && (resource.data.studentId in getUserData().studentIds || resource.data.siswaUid in getUserData().studentIds)));
+      allow write: if isSignedIn() && (isTeacher() || isHomeroomTeacher());
     }
 
     match /koreksiNilai/{id} {
       allow read: if isSignedIn();
-      allow write: if isSignedIn() && (isTeacher() || isAdmin());
+      allow write: if isSignedIn() && (isTeacher() || isHomeroomTeacher());
     }
 
     // 6. Notifikasi & Sesi & Insight
     match /notifikasi/{id} { allow read, write: if isSignedIn(); }
     match /sesiPerangkat/{id} { allow read, write: if isSignedIn(); }
     match /insightCache/{id} { allow read, write: if isSignedIn(); }
-    match /insights/{insightId} { allow read: if isSignedIn(); allow write: if isTeacher() || isAdmin(); }
+    match /insights/{insightId} { allow read: if isSignedIn(); allow write: if isTeacher() || isHomeroomTeacher(); }
     match /subjects/{subjectId} { allow read: if isSignedIn(); allow write: if isAdmin() || isTeacher(); }
     match /topics/{topicId} { allow read: if isSignedIn(); allow write: if isAdmin() || isTeacher(); }
   }
