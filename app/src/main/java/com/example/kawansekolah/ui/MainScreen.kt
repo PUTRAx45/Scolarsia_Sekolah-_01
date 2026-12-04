@@ -377,16 +377,10 @@ fun MainScreen(
                 com.example.kawansekolah.ui.admin.AdminProfilScreen(
                     adminName = userName,
                     adminEmail = Firebase.auth.currentUser?.email ?: "admin12@scolarsia.ac.id",
-                    isSuperAdmin = isSuperAdmin,
                     onLogoutClick = onLogout,
                     onUbahKataSandiClick = { navController.navigate("ubah_kata_sandi") },
                     onPrivasiNotifikasiClick = { navController.navigate("privasi_notifikasi") },
-                    onPerangkatSesiClick = { navController.navigate("perangkat_sesi") },
-                    onViewAsRole = { targetRole ->
-                        sessionManager.setViewAsRole(targetRole)
-                        onRoleChange(sessionManager.getUserRole())
-                        navController.navigate("beranda") { popUpTo(0) { inclusive = true } }
-                    }
+                    onPerangkatSesiClick = { navController.navigate("perangkat_sesi") }
                 )
             }
 

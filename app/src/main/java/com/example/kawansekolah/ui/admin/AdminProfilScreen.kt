@@ -30,12 +30,10 @@ import com.google.firebase.auth.auth
 fun AdminProfilScreen(
     adminName: String = "Arif Setiawan",
     adminEmail: String = "admin12@scolarsia.ac.id",
-    isSuperAdmin: Boolean = true,
     onLogoutClick: () -> Unit = {},
     onUbahKataSandiClick: () -> Unit = {},
     onPrivasiNotifikasiClick: () -> Unit = {},
-    onPerangkatSesiClick: () -> Unit = {},
-    onViewAsRole: (com.example.kawansekolah.data.model.UserRole) -> Unit = {}
+    onPerangkatSesiClick: () -> Unit = {}
 ) {
     val context = LocalContext.current
     var showLogoutDialog by remember { mutableStateOf(false) }
@@ -74,55 +72,10 @@ fun AdminProfilScreen(
         ) {
             DarkProfileHeaderCard(
                 title = activeName,
-                subtitle = "Administrator • SMP Nusantara",
+                subtitle = "Administrator • SMA Scolarsia 1",
                 email = activeAuthEmail,
                 initials = initials
             )
-
-            if (isSuperAdmin) {
-                Text(
-                    text = "Lihat sebagai",
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 14.sp
-                )
-
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(1.dp, CardBorderStroke)
-                ) {
-                    Column {
-                        SettingRowItem(
-                            icon = Icons.Default.CoPresent,
-                            title = "Lihat sebagai Guru",
-                            subtitle = "Lihat tampilan guru",
-                            onClick = { onViewAsRole(com.example.kawansekolah.data.model.UserRole.GURU) }
-                        )
-                        HorizontalDivider(modifier = Modifier.padding(start = 52.dp, end = 16.dp), color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f))
-                        SettingRowItem(
-                            icon = Icons.Default.SupervisedUserCircle,
-                            title = "Lihat sebagai Wali Kelas",
-                            subtitle = "Lihat tampilan wali kelas",
-                            onClick = { onViewAsRole(com.example.kawansekolah.data.model.UserRole.WALI_KELAS) }
-                        )
-                        HorizontalDivider(modifier = Modifier.padding(start = 52.dp, end = 16.dp), color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f))
-                        SettingRowItem(
-                            icon = Icons.Default.Face,
-                            title = "Lihat sebagai Siswa",
-                            subtitle = "Lihat tampilan siswa",
-                            onClick = { onViewAsRole(com.example.kawansekolah.data.model.UserRole.SISWA) }
-                        )
-                        HorizontalDivider(modifier = Modifier.padding(start = 52.dp, end = 16.dp), color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f))
-                        SettingRowItem(
-                            icon = Icons.Default.FamilyRestroom,
-                            title = "Lihat sebagai Orang Tua",
-                            subtitle = "Lihat tampilan orang tua",
-                            onClick = { onViewAsRole(com.example.kawansekolah.data.model.UserRole.ORANG_TUA) }
-                        )
-                    }
-                }
-            }
 
             Text(
                 text = "Administrasi sekolah",
@@ -226,7 +179,7 @@ fun AdminProfilScreen(
                 color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)
             ) {
                 Text(
-                    text = "Akses nilai siswa mengikuti kewenangan.",
+                    text = "Akses administrasi akun dan sistem sekolah.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(12.dp)
