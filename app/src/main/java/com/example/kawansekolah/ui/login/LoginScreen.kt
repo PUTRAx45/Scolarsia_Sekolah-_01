@@ -26,12 +26,14 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentType
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -92,11 +94,11 @@ fun LoginScreen(
     }
 
     val emailPlaceholder = when (selectedRole) {
-        UserRole.GURU -> "guru@sekolah.sch.id"
-        UserRole.WALI_KELAS -> "walikelas@sekolah.sch.id"
-        UserRole.SISWA -> "siswa@sekolah.sch.id"
-        UserRole.ORANG_TUA -> "orangtua@sekolah.sch.id"
-        UserRole.ADMIN -> "admin@sekolah.sch.id"
+        UserRole.GURU -> "Contoh: guru@sekolah.sch.id"
+        UserRole.WALI_KELAS -> "Contoh: walikelas@sekolah.sch.id"
+        UserRole.SISWA -> "Contoh: NISN / siswa@sekolah.sch.id"
+        UserRole.ORANG_TUA -> "Contoh: orangtua@sekolah.sch.id"
+        UserRole.ADMIN -> "Contoh: admin@sekolah.sch.id"
     }
 
     val passwordPlaceholder = "••••••••"
@@ -175,7 +177,7 @@ fun LoginScreen(
             ) {
                 Text(
                     text = roleTitle,
-                    fontSize = 11.sp,
+                    fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
@@ -186,16 +188,22 @@ fun LoginScreen(
 
             Text(
                 text = "Masuk sebagai $roleTitle",
-                fontSize = 20.sp,
+                fontSize = 22.sp,
                 fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onBackground
+                color = MaterialTheme.colorScheme.onBackground,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center
             )
 
             Text(
                 text = "Gunakan akun yang diberikan sekolah",
-                fontSize = 12.sp,
+                fontSize = 14.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 4.dp)
+                modifier = Modifier.padding(top = 4.dp),
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center
             )
 
             Spacer(modifier = Modifier.height(28.dp))
@@ -203,8 +211,9 @@ fun LoginScreen(
             OutlinedTextField(
                 value = identifierInput,
                 onValueChange = { identifierInput = it },
-                label = { Text(fieldLabel) },
-                placeholder = { Text(emailPlaceholder, fontSize = 12.sp, color = TextMuted) },
+                label = { Text(fieldLabel, fontSize = 13.sp) },
+                placeholder = { Text(emailPlaceholder, fontSize = 16.sp, color = TextMuted) },
+                textStyle = TextStyle(fontSize = 16.sp),
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedBorderColor = MaterialTheme.colorScheme.primary,
                     unfocusedBorderColor = MaterialTheme.colorScheme.outline,
@@ -233,8 +242,9 @@ fun LoginScreen(
             OutlinedTextField(
                 value = passwordInput,
                 onValueChange = { passwordInput = it },
-                label = { Text("Kata sandi") },
-                placeholder = { Text(passwordPlaceholder, fontSize = 12.sp, color = TextMuted) },
+                label = { Text("Kata sandi", fontSize = 13.sp) },
+                placeholder = { Text(passwordPlaceholder, fontSize = 16.sp, color = TextMuted) },
+                textStyle = TextStyle(fontSize = 16.sp),
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedBorderColor = MaterialTheme.colorScheme.primary,
                     unfocusedBorderColor = MaterialTheme.colorScheme.outline,
@@ -307,7 +317,7 @@ fun LoginScreen(
                 },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(50.dp),
+                    .height(52.dp),
                 shape = RoundedCornerShape(12.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
                 enabled = authUiState !is AuthUiState.Loading
@@ -315,7 +325,7 @@ fun LoginScreen(
                 if (authUiState is AuthUiState.Loading) {
                     CircularProgressIndicator(modifier = Modifier.size(20.dp), color = Color.White, strokeWidth = 2.dp)
                 } else {
-                    Text("Masuk", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                    Text("Masuk", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Color.White)
                 }
             }
 
@@ -323,7 +333,7 @@ fun LoginScreen(
 
             Text(
                 text = "Lupa kata sandi? Hubungi administrator sekolah",
-                fontSize = 11.sp,
+                fontSize = 13.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center
             )
@@ -332,7 +342,7 @@ fun LoginScreen(
 
             Text(
                 text = "← Ganti peran",
-                fontSize = 13.sp,
+                fontSize = 14.sp,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier
