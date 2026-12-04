@@ -109,7 +109,11 @@ object AcademicRepository {
     }
 
     private fun getFallbackSubjects(): List<SubjectEntity> {
-        return emptyList()
+        return listOf(
+            SubjectEntity("subj_bindo_9", "guru_smp_01", "Bahasa Indonesia", "SMP", 9),
+            SubjectEntity("subj_matematika_9", "guru_smp_01", "Matematika", "SMP", 9),
+            SubjectEntity("subj_ipa_9", "guru_smp_01", "IPA Terpadu", "SMP", 9)
+        )
     }
 
     suspend fun getSubjectsForTeacher(teacherId: String): List<SubjectEntity> {
