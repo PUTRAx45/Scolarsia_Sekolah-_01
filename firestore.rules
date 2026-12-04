@@ -67,19 +67,19 @@ service cloud.firestore {
     match /keanggotaanKelas/{id} { allow read: if isSignedIn(); allow write: if isAdmin(); }
     match /relasiOrangTua/{id} { allow read: if isSignedIn(); allow write: if isAdmin(); }
 
-    // 5. Koleksi: nilai & koreksiNilai & scores & grades (Admin diblokir dari nilai siswa)
+    // 5. Koleksi: nilai & koreksiNilai & scores & grades (Admin DIBLOKIR dari membaca nilai siswa)
     match /nilai/{nilaiId} {
-      allow read: if isSignedIn() && (isTeacher() || isHomeroomTeacher() || (isStudent() && (resource.data.studentId == request.auth.uid || resource.data.siswaUid == request.auth.uid)) || (isParent() && (resource.data.studentId in getUserData().studentIds || resource.data.siswaUid in getUserData().studentIds)));
+      allow read: if isSignedIn() && (isTeacher() || isHomeroomTeacher() || (isStudent() && (resource.data.nis == getUserData().nis || resource.data.studentId == getUserData().nis)) || (isParent() && (resource.data.nis == getUserData().childNis || resource.data.studentId == getUserData().childNis)));
       allow write: if isSignedIn() && (isTeacher() || isHomeroomTeacher());
     }
 
     match /scores/{scoreId} {
-      allow read: if isSignedIn() && (isTeacher() || isHomeroomTeacher() || (isStudent() && (resource.data.studentId == request.auth.uid || resource.data.siswaUid == request.auth.uid)) || (isParent() && (resource.data.studentId in getUserData().studentIds || resource.data.siswaUid in getUserData().studentIds)));
+      allow read: if isSignedIn() && (isTeacher() || isHomeroomTeacher() || (isStudent() && (resource.data.nis == getUserData().nis || resource.data.studentId == getUserData().nis)) || (isParent() && (resource.data.nis == getUserData().childNis || resource.data.studentId == getUserData().childNis)));
       allow write: if isSignedIn() && (isTeacher() || isHomeroomTeacher());
     }
 
     match /grades/{gradeId} {
-      allow read: if isSignedIn() && (isTeacher() || isHomeroomTeacher() || (isStudent() && (resource.data.studentId == request.auth.uid || resource.data.siswaUid == request.auth.uid)) || (isParent() && (resource.data.studentId in getUserData().studentIds || resource.data.siswaUid in getUserData().studentIds)));
+      allow read: if isSignedIn() && (isTeacher() || isHomeroomTeacher() || (isStudent() && (resource.data.nis == getUserData().nis || resource.data.studentId == getUserData().nis)) || (isParent() && (resource.data.nis == getUserData().childNis || resource.data.studentId == getUserData().childNis)));
       allow write: if isSignedIn() && (isTeacher() || isHomeroomTeacher());
     }
 

@@ -94,7 +94,8 @@ enum class ScoreType(val label: String) {
 
 data class Score(
     val id: String = "",
-    val studentId: String = "",
+    val studentId: String = "09231",
+    val nis: String = "09231",
     val studentName: String = "",
     val teacherId: String = "",
     val subjectId: String = "",

@@ -481,6 +481,7 @@ fun UnggahCsvScreen(
                             val scoresToSave = validRows.map { row ->
                                 Score(
                                     studentId = row.studentId,
+                                    nis = row.studentId,
                                     studentName = row.studentName,
                                     teacherId = userId,
                                     subjectId = selectedSubject.id,

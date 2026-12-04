@@ -30,11 +30,11 @@ object ScoreRepository {
 
     init {
         val initialList = listOf(
-            Score("sc_1", "09231", "Ahmad Budi", "guru_smp_01", "subj_matematika_10", "cls_xa", "komp_1", "per_1", "KUIS_HARIAN", 92.5),
-            Score("sc_2", "std_2", "Siti Rahma", "guru_smp_01", "subj_matematika_10", "cls_xa", "komp_1", "per_1", "KARAKTER", 88.0),
-            Score("sc_3", "std_3", "Budi Pratama", "guru_smp_01", "subj_matematika_10", "cls_xa", "komp_1", "per_1", "KUIS_HARIAN", 78.5),
-            Score("sc_4", "std_4", "Dewi Lestari", "guru_smp_01", "subj_matematika_10", "cls_xa", "komp_1", "per_1", "KARAKTER", 75.0),
-            Score("sc_5", "std_5", "Eko Saputra", "guru_smp_01", "subj_matematika_10", "cls_xa", "komp_1", "per_1", "KUIS_HARIAN", 62.0)
+            Score(id = "sc_1", studentId = "09231", nis = "09231", studentName = "Ahmad Budi", teacherId = "guru_smp_01", subjectId = "subj_matematika_10", classId = "cls_xa", competenceId = "komp_1", periodId = "per_1", scoreType = "KUIS_HARIAN", scoreValue = 92.5),
+            Score(id = "sc_2", studentId = "std_2", nis = "1002", studentName = "Siti Rahma", teacherId = "guru_smp_01", subjectId = "subj_matematika_10", classId = "cls_xa", competenceId = "komp_1", periodId = "per_1", scoreType = "KARAKTER", scoreValue = 88.0),
+            Score(id = "sc_3", studentId = "std_3", nis = "1003", studentName = "Budi Pratama", teacherId = "guru_smp_01", subjectId = "subj_matematika_10", classId = "cls_xa", competenceId = "komp_1", periodId = "per_1", scoreType = "KUIS_HARIAN", scoreValue = 78.5),
+            Score(id = "sc_4", studentId = "std_4", nis = "1004", studentName = "Dewi Lestari", teacherId = "guru_smp_01", subjectId = "subj_matematika_10", classId = "cls_xa", competenceId = "komp_1", periodId = "per_1", scoreType = "KARAKTER", scoreValue = 75.0),
+            Score(id = "sc_5", studentId = "std_5", nis = "1005", studentName = "Eko Saputra", teacherId = "guru_smp_01", subjectId = "subj_matematika_10", classId = "cls_xa", competenceId = "komp_1", periodId = "per_1", scoreType = "KUIS_HARIAN", scoreValue = 62.0)
         )
         localScores.addAll(initialList)
         _scoresState.value = localScores.toList()
