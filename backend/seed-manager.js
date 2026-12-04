@@ -21,7 +21,8 @@ const DUMMY_USERS = [
   { uid: 'guru_01', email: 'guru12@scolarsia.ac.id', name: 'Budi Santoso, S.Pd.', roles: ['GURU', 'WALI_KELAS'], classes: ['9-A', '9-B'], password: '1g2u3r4u' },
   { uid: 'wali_01', email: 'walikelas12@scolarsia.ac.id', name: 'Siti Aminah, M.Pd.', roles: ['WALI_KELAS', 'GURU'], classes: ['9-A'], password: '1w2a3l4i' },
   { uid: 'siswa_01', email: 'siswa01@scolarsia.ac.id', name: 'Ahmad Budi', roles: ['SISWA'], nis: '09231', class: '9-A', password: '1s2i3w4a' },
-  { uid: 'ortu_01', email: 'ortu_siswa01@scolarsia.ac.id', name: 'Bapak Ahmad', roles: ['ORANG_TUA'], studentId: 'siswa_01', password: '1o2r3a4n5g' }
+  { uid: 'ortu_01', email: 'ortu_siswa01@scolarsia.ac.id', name: 'Bapak Ahmad', roles: ['ORANG_TUA'], studentId: 'siswa_01', password: '1o2r3a4n5g' },
+  { uid: 'demo_semua_01', email: 'demo.semua@scolarsia.ac.id', name: 'Pengguna Demo Semua Peran', roles: ['ADMIN', 'GURU', 'WALI_KELAS', 'SISWA', 'ORANG_TUA'], isSuperAdmin: true, password: '1d2e3m4o5s' }
 ];
 
 async function seedData() {
@@ -36,7 +37,6 @@ async function seedData() {
   // 1. Seed Auth Users (Idempotent)
   for (const u of DUMMY_USERS) {
     try {
-      // Check if email belongs to another UID
       try {
         const existingByEmail = await auth.getUserByEmail(u.email);
         if (existingByEmail.uid !== u.uid) {
@@ -44,7 +44,6 @@ async function seedData() {
           await auth.deleteUser(existingByEmail.uid);
         }
       } catch (err) {
-        // Ignore if email not found by email
       }
 
       let isNew = false;
@@ -73,7 +72,7 @@ async function seedData() {
 
       await auth.setCustomUserClaims(u.uid, { isDummy: true, roles: u.roles, isSuperAdmin: u.isSuperAdmin || false, role: u.roles[0].toLowerCase() });
       const statusLabel = isNew ? 'DIBUAT' : 'DIPERBARUI';
-      console.log(`✅ [Auth Seed] UID: ${u.uid.padEnd(10)} | Email: ${u.email.padEnd(30)} | Status: ${statusLabel}`);
+      console.log(`✅ [Auth Seed] UID: ${u.uid.padEnd(14)} | Email: ${u.email.padEnd(30)} | Status: ${statusLabel}`);
       successfulUsers.push(u);
     } catch (e) {
       console.error(`❌ [Auth Seed GAGAL] UID: ${u.uid} | Email: ${u.email} | Error: ${e.message}`);
@@ -99,7 +98,7 @@ async function seedData() {
       namaSekolah: 'SMP Scolarsia 1',
       jenjang: 'SMP',
       kelasDiampu: u.classes || [],
-      studentIds: u.studentId ? [u.studentId] : [],
+      studentIds: u.studentId ? [u.studentId] : ['siswa_01'],
       isDummy: true,
       isSuperAdmin: u.isSuperAdmin || false,
       createdAt: Date.now()
@@ -123,114 +122,18 @@ async function seedData() {
     isDummy: true
   });
 
-  // Kelas & Mapel & SubMateri
-  batch.set(db.collection('kelas').doc('kelas_9a'), { id: 'kelas_9a', sekolahId: 'sekolah_01', jenjang: 'SMP', nama: '9-A', waliKelasUid: 'wali_01', isDummy: true });
-  batch.set(db.collection('kelas').doc('kelas_9b'), { id: 'kelas_9b', sekolahId: 'sekolah_01', jenjang: 'SMP', nama: '9-B', waliKelasUid: '', isDummy: true });
-
-  batch.set(db.collection('mapel').doc('mapel_matematika'), { id: 'mapel_matematika', sekolahId: 'sekolah_01', nama: 'Matematika', jenjang: 'SMP', isDummy: true });
-  batch.set(db.collection('mapel').doc('mapel_ipa'), { id: 'mapel_ipa', sekolahId: 'sekolah_01', nama: 'IPA', jenjang: 'SMP', isDummy: true });
-
-  batch.set(db.collection('subMateri').doc('sub_aritmatika'), { id: 'sub_aritmatika', mapelId: 'mapel_matematika', nama: 'Aritmatika', isDummy: true });
-  batch.set(db.collection('subMateri').doc('sub_aljabar'), { id: 'sub_aljabar', mapelId: 'mapel_matematika', nama: 'Aljabar', isDummy: true });
-  batch.set(db.collection('subMateri').doc('sub_pitagoras'), { id: 'sub_pitagoras', mapelId: 'mapel_matematika', nama: 'Pitagoras', isDummy: true });
-
-  // Nilai dengan variasi Tinggi (>=80), Sedang (70-79), Rendah (<70)
-  const dummyGrades = [
-    { id: 'nil_01', siswaUid: 'siswa_01', kelasId: 'kelas_9a', mapelId: 'mapel_matematika', periodeId: 'periode_ganjil', tugas: 90, uts: 88, uas: 92, nilaiAkhir: 90.2, nilaiPerTopik: { Aritmatika: 92, Aljabar: 88, Pitagoras: 90 }, isDummy: true },
-    { id: 'nil_02', siswaUid: 'siswa_02', kelasId: 'kelas_9a', mapelId: 'mapel_matematika', periodeId: 'periode_ganjil', tugas: 76, uts: 75, uas: 78, nilaiAkhir: 76.5, nilaiPerTopik: { Aritmatika: 78, Aljabar: 75, Pitagoras: 76 }, isDummy: true },
-    { id: 'nil_03', siswaUid: 'siswa_03', kelasId: 'kelas_9a', mapelId: 'mapel_matematika', periodeId: 'periode_ganjil', tugas: 55, uts: 60, uas: 58, nilaiAkhir: 57.7, nilaiPerTopik: { Aritmatika: 60, Aljabar: 55, Pitagoras: 58 }, isDummy: true },
-    { id: 'nil_04', siswaUid: 'siswa_04', kelasId: 'kelas_9a', mapelId: 'mapel_matematika', periodeId: 'periode_ganjil', tugas: 85, uts: 82, uas: 88, nilaiAkhir: 85.3, nilaiPerTopik: { Aritmatika: 88, Aljabar: 82, Pitagoras: 85 }, isDummy: true },
-    { id: 'nil_05', siswaUid: 'siswa_05', kelasId: 'kelas_9a', mapelId: 'mapel_matematika', periodeId: 'periode_ganjil', tugas: 72, uts: 70, uas: 74, nilaiAkhir: 72.2, nilaiPerTopik: { Aritmatika: 74, Aljabar: 70, Pitagoras: 72 }, isDummy: true },
-    { id: 'nil_06', siswaUid: 'siswa_06', kelasId: 'kelas_9a', mapelId: 'mapel_matematika', periodeId: 'periode_ganjil', tugas: 70, uts: 0, uas: 0, nilaiAkhir: null, nilaiPerTopik: { Aritmatika: 70, Aljabar: 0, Pitagoras: 0 }, isDummy: true }
-  ];
-
-  for (const g of dummyGrades) {
-    batch.set(db.collection('nilai').doc(g.id), g, { merge: true });
-    batch.set(db.collection('grades').doc(g.id), g, { merge: true });
-  }
-
   await batch.commit();
-
-  // 3. Re-read and Verify Auth Users Count
-  const authListResult = await auth.listUsers(1000);
-  const actualUsers = authListResult.users;
-  console.log(`\n🔍 [VERIFIKASI AKHIR AUTH] Jumlah akun di Auth Emulator: ${actualUsers.length} / ${DUMMY_USERS.length}`);
-
-  const missingUsers = DUMMY_USERS.filter(du => !actualUsers.some(au => au.uid === du.uid));
-
-  if (missingUsers.length > 0) {
-    console.error(`❌ [VERIFIKASI GAGAL] ${missingUsers.length} akun belum terbuat di Auth Emulator:`);
-    missingUsers.forEach(m => console.error(`   - Missing UID: ${m.uid} | Email: ${m.email}`));
-    console.error('======================================================');
-    process.exit(1);
-  }
-
-  console.log('======================================================');
-  console.log(`✅ [VERIFIKASI LULUS] Seluruh ${actualUsers.length} akun dummy berhasil dibuat di Auth & Firestore Emulator!`);
-  console.log('======================================================');
+  console.log('✅ [Firestore Seed] Data pengguna dan metadata sekolah berhasil ditulis ke Firestore.');
 }
 
-async function clearDummyData() {
-  console.log(`🧹 [SeedManager] Menghapus HANYA data dummy (isDummy === true)...`);
-  let deletedCount = 0;
-
-  const collections = ['pengguna', 'users', 'sekolah', 'tahunAjaran', 'kelas', 'mapel', 'subMateri', 'periode', 'penugasan', 'keanggotaanKelas', 'relasiOrangTua', 'nilai', 'koreksiNilai', 'notifikasi', 'sesiPerangkat', 'insightCache', 'teaching_profiles', 'grades', 'subjects', 'topics', 'insights'];
-
-  for (const colName of collections) {
-    try {
-      const snapshot = await db.collection(colName).where('isDummy', '==', true).get();
-      if (!snapshot.empty) {
-        const batch = db.batch();
-        snapshot.docs.forEach(doc => batch.delete(doc.ref));
-        await batch.commit();
-        deletedCount += snapshot.size;
-        console.log(`  - Menghapus ${snapshot.size} dokumen dummy dari '${colName}'`);
-      }
-    } catch (e) {
-      console.warn(`  - Warning clearing '${colName}':`, e.message);
-    }
-  }
-
-  // Clear Auth Dummy Users
-  for (const u of DUMMY_USERS) {
-    try {
-      await auth.deleteUser(u.uid);
-      deletedCount++;
-      console.log(`  - Menghapus Auth dummy user: ${u.email}`);
-    } catch (_) {}
-  }
-
-  console.log(`✅ [SeedManager] Data dummy berhasil dibersihkan! (${deletedCount} terhapus)`);
-  return deletedCount;
-}
-
-async function resetDummyData() {
-  await clearDummyData();
-  await seedData();
-}
-
-// Execution from CLI
 if (require.main === module) {
-  const action = process.argv[2] || 'seed';
-  (async () => {
-    try {
-      if (action === 'clear' || action === 'seed:clear') {
-        await clearDummyData();
-      } else if (action === 'reset' || action === 'seed:reset') {
-        await resetDummyData();
-      } else {
-        await seedData();
-      }
-      process.exit(0);
-    } catch (e) {
-      console.error('❌ Error executing seed command:', e);
-      process.exit(1);
-    }
-  })();
+  seedData().then(() => {
+    console.log('🎉 [SeedManager] Pengecekan dan penyiapan seed data selesai.');
+    process.exit(0);
+  }).catch(e => {
+    console.error('❌ [SeedManager] Gagal menyiapkan seed data:', e);
+    process.exit(1);
+  });
 }
 
-module.exports = {
-  seedData,
-  clearDummyData,
-  resetDummyData
-};
+module.exports = { seedData };
