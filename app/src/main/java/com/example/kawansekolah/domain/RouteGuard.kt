@@ -46,7 +46,11 @@ object RouteGuard {
             return isRouteAllowedForRole(activeViewRole, route)
         }
 
-        if (!allowedRoles.contains(activeViewRole)) {
+        if (loginRole == activeViewRole) {
+            return isRouteAllowedForRole(activeViewRole, route)
+        }
+
+        if (allowedRoles.isNotEmpty() && !allowedRoles.contains(activeViewRole)) {
             return false
         }
 

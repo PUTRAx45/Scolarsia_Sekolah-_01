@@ -423,4 +423,12 @@ fun MainScreen(
             onClearAll = clearAllNotifications
         )
     }
+
+    if (selectedSubjectForDetail != null) {
+        com.example.kawansekolah.ui.pelajaran.components.SubjectDetailBottomSheet(
+            subject = selectedSubjectForDetail!!,
+            onDismiss = { selectedSubjectForDetail = null },
+            onToggleModule = { }
+        )
+    }
 }
