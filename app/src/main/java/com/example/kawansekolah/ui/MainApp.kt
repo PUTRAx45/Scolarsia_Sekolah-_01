@@ -272,22 +272,23 @@ fun MainApp(
                     },
                     onLogout = {
                         val uid = Firebase.auth.currentUser?.uid
-                        isLoggedIn = false
+                        try {
+                            uid?.let { DeviceSessionManager.markCurrentSessionInactive(context, it) }
+                            Firebase.auth.signOut()
+                        } catch (e: Exception) {
+                            Log.e("ScolarsiaAuth", "Error saat logout: ${e.message}")
+                        }
+
+                        sessionManager.clearSession()
+                        AuthRepository.clearCache()
+                        com.example.kawansekolah.data.repository.ScoreRepository.clearLocalScores()
+
                         selectedRoleForLogin = null
                         userDisplayName = "Pengguna"
                         userRole = UserRole.SISWA
-                        sessionManager.clearSession()
-                        AuthRepository.clearCache()
+                        isLoggedIn = false
 
-                        coroutineScope.launch(Dispatchers.IO) {
-                            try {
-                                uid?.let { DeviceSessionManager.markCurrentSessionInactive(context, it) }
-                                Firebase.auth.signOut()
-                                Log.i("ScolarsiaAuth", "Sesi berhasil dibersihkan (Logout).")
-                            } catch (e: Exception) {
-                                Log.e("ScolarsiaAuth", "Error saat logout: ${e.message}")
-                            }
-                        }
+                        Log.i("ScolarsiaAuth", "Sesi berhasil dibersihkan dan logout tereksekusi secara atomik.")
                     },
                     initialNavigateTo = initialNavigateTo,
                     onNavigateHandled = onNavigateHandled
