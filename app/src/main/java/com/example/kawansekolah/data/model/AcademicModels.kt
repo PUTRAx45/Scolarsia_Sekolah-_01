@@ -116,8 +116,8 @@ data class AiInsight(
     val averageScore: Double = 0.0,
     val lowestScore: Double = 0.0,
     val highestScore: Double = 0.0,
-    val highestStudentName: String = "Ahmad Budi",
-    val lowestStudentName: String = "Eko Saputra",
+    val highestStudentName: String = "",
+    val lowestStudentName: String = "",
     val recommendation: String = "",
     val createdAt: Long = System.currentTimeMillis()
 )

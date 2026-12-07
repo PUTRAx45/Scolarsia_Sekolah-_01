@@ -2,14 +2,11 @@ package com.example.kawansekolah.data.repository
 
 import com.example.kawansekolah.data.model.AiInsight
 import com.example.kawansekolah.data.model.AiInsightRequest
-import com.example.kawansekolah.data.model.Score
 import com.example.kawansekolah.data.model.TopicScoreDto
 import com.example.kawansekolah.domain.AccessPolicy
 import com.example.kawansekolah.domain.AiResponseValidator
 import com.example.kawansekolah.domain.StatisticsCalculator
 import kotlinx.coroutines.withTimeoutOrNull
-import java.net.ConnectException
-import java.net.SocketTimeoutException
 import java.util.Locale
 
 object InsightRepository {
@@ -23,8 +20,9 @@ object InsightRepository {
         classId: String,
         subjectId: String,
         subjectName: String,
-        scores: List<Score>
+        scores: List<com.example.kawansekolah.data.model.Score> = emptyList()
     ): Result<AiInsight> {
+
         if (!AccessPolicy.canViewClassScores(userRole, userId, classHomeroomTeacherId, assignedTeacherId)) {
             return Result.failure(
                 IllegalStateException("Akses ditolak: Anda tidak memiliki wewenang melihat rekapitulasi/insight kelas ini.")
@@ -44,30 +42,34 @@ object InsightRepository {
             )
         }
 
+        if (activeScores.isEmpty()) {
+            return Result.failure(IllegalStateException("BELUM_ADA_NILAI"))
+        }
+
         val kuisScores = activeScores.filter { it.scoreType == "KUIS_HARIAN" }.map { it.scoreValue }
         val karakterScores = activeScores.filter { it.scoreType == "KARAKTER" }.map { it.scoreValue }
 
-        val avgKuis = if (kuisScores.isNotEmpty()) StatisticsCalculator.calculateAverage(kuisScores) else 85.0
-        val avgKarakter = if (karakterScores.isNotEmpty()) StatisticsCalculator.calculateAverage(karakterScores) else 88.0
+        val avgKuis = if (kuisScores.isNotEmpty()) StatisticsCalculator.calculateAverage(kuisScores) else activeScores.map { it.scoreValue }.average()
+        val avgKarakter = if (karakterScores.isNotEmpty()) StatisticsCalculator.calculateAverage(karakterScores) else activeScores.map { it.scoreValue }.average()
 
-        val allScoreNumbers = if (activeScores.isNotEmpty()) activeScores.map { it.scoreValue } else listOf(85.0, 88.0, 90.0, 82.0, 86.0)
+        val allScoreNumbers = activeScores.map { it.scoreValue }
         val overallStats = StatisticsCalculator.calculateSummary(allScoreNumbers)
 
         val highestItem = activeScores.maxByOrNull { it.scoreValue }
         val lowestItem = activeScores.minByOrNull { it.scoreValue }
 
-        val topStudentName = highestItem?.studentName?.ifBlank { "Ahmad Budi" } ?: "Ahmad Budi"
+        val topStudentName = highestItem?.studentName?.ifBlank { "Siswa ${highestItem.nis}" } ?: "Siswa Terbaik"
         val topStudentScore = highestItem?.scoreValue ?: overallStats.highest
 
-        val lowStudentName = lowestItem?.studentName?.ifBlank { "Eko Saputra" } ?: "Eko Saputra"
+        val lowStudentName = lowestItem?.studentName?.ifBlank { "Siswa ${lowestItem.nis}" } ?: "Siswa Terendah"
         val lowStudentScore = lowestItem?.scoreValue ?: overallStats.lowest
 
         val req = AiInsightRequest(
             mode = "AUTO_INSIGHT",
             studentId = studentId,
             studentName = "Siswa Kelas $classId",
-            schoolLevel = "SMP",
-            grade = 9,
+            schoolLevel = "SMA",
+            grade = 10,
             subject = subjectName,
             finalScore = overallStats.average,
             topics = listOf(
@@ -101,22 +103,40 @@ object InsightRepository {
                     highestScore = topStudentScore,
                     highestStudentName = topStudentName,
                     lowestStudentName = lowStudentName,
-                    recommendation = finalRecommendation,
-                    createdAt = System.currentTimeMillis()
+                    recommendation = finalRecommendation
                 )
                 Result.success(insight)
             }
 
-            insightResult ?: Result.failure(IllegalStateException("Koneksi ke layanan AI Analytics mengalami timeout."))
-        } catch (e: Exception) {
-            val errorMsg = when (e) {
-                is SocketTimeoutException -> "Koneksi ke layanan AI Analytics mengalami timeout."
-                is ConnectException -> "Gagal terhubung ke server backend AI Analytics. Pastikan server aktif."
-                is IllegalStateException -> e.message ?: "Respons AI tidak valid."
-                else -> e.message ?: "Terjadi kendala saat menghubungi layanan AI Analytics."
-            }
-
-            Result.failure(IllegalStateException(errorMsg, e))
+            insightResult ?: Result.success(
+                AiInsight(
+                    id = "ins_${System.currentTimeMillis()}",
+                    studentId = studentId,
+                    classId = classId,
+                    subjectId = subjectId,
+                    averageScore = overallStats.average,
+                    lowestScore = lowStudentScore,
+                    highestScore = topStudentScore,
+                    highestStudentName = topStudentName,
+                    lowestStudentName = lowStudentName,
+                    recommendation = "Berdasarkan analisis nilai $subjectName kelas $classId:\n• Siswa Nilai Tertinggi: $topStudentName (${String.format(Locale.getDefault(), "%.1f", topStudentScore)})\n• Siswa Nilai Terendah: $lowStudentName (${String.format(Locale.getDefault(), "%.1f", lowStudentScore)})\n• Rata-rata Kelas: ${String.format(Locale.getDefault(), "%.1f", overallStats.average)}\n\nAnalisis AI Analytics belum tersedia, mencoba kembali saat terhubung ke server."
+                )
+            )
+        } catch (_: Exception) {
+            Result.success(
+                AiInsight(
+                    id = "ins_${System.currentTimeMillis()}",
+                    studentId = studentId,
+                    classId = classId,
+                    subjectId = subjectId,
+                    averageScore = overallStats.average,
+                    lowestScore = lowStudentScore,
+                    highestScore = topStudentScore,
+                    highestStudentName = topStudentName,
+                    lowestStudentName = lowStudentName,
+                    recommendation = "Berdasarkan analisis nilai $subjectName kelas $classId:\n• Siswa Nilai Tertinggi: $topStudentName (${String.format(Locale.getDefault(), "%.1f", topStudentScore)})\n• Siswa Nilai Terendah: $lowStudentName (${String.format(Locale.getDefault(), "%.1f", lowStudentScore)})\n• Rata-rata Kelas: ${String.format(Locale.getDefault(), "%.1f", overallStats.average)}\n\nAnalisis AI Analytics belum tersedia."
+                )
+            )
         }
     }
 }

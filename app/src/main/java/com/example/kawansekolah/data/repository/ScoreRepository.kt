@@ -29,15 +29,8 @@ object ScoreRepository {
     val scoresState: StateFlow<List<Score>> get() = _scoresState
 
     init {
-        val initialList = listOf(
-            Score(id = "sc_1", studentId = "09231", nis = "09231", studentName = "Ahmad Budi", teacherId = "guru_smp_01", subjectId = "subj_matematika_10", classId = "cls_xa", competenceId = "komp_1", periodId = "per_1", scoreType = "KUIS_HARIAN", scoreValue = 92.5),
-            Score(id = "sc_2", studentId = "std_2", nis = "1002", studentName = "Siti Rahma", teacherId = "guru_smp_01", subjectId = "subj_matematika_10", classId = "cls_xa", competenceId = "komp_1", periodId = "per_1", scoreType = "KARAKTER", scoreValue = 88.0),
-            Score(id = "sc_3", studentId = "std_3", nis = "1003", studentName = "Budi Pratama", teacherId = "guru_smp_01", subjectId = "subj_matematika_10", classId = "cls_xa", competenceId = "komp_1", periodId = "per_1", scoreType = "KUIS_HARIAN", scoreValue = 78.5),
-            Score(id = "sc_4", studentId = "std_4", nis = "1004", studentName = "Dewi Lestari", teacherId = "guru_smp_01", subjectId = "subj_matematika_10", classId = "cls_xa", competenceId = "komp_1", periodId = "per_1", scoreType = "KARAKTER", scoreValue = 75.0),
-            Score(id = "sc_5", studentId = "std_5", nis = "1005", studentName = "Eko Saputra", teacherId = "guru_smp_01", subjectId = "subj_matematika_10", classId = "cls_xa", competenceId = "komp_1", periodId = "per_1", scoreType = "KUIS_HARIAN", scoreValue = 62.0)
-        )
-        localScores.addAll(initialList)
-        _scoresState.value = localScores.toList()
+        localScores.clear()
+        _scoresState.value = emptyList()
     }
 
     fun clearLocalScores() {
@@ -82,16 +75,19 @@ object ScoreRepository {
         return try {
             val normClassId = normalizeClassId(score.classId)
             val normSubjectId = normalizeSubjectId(score.subjectId)
-            val scoreId = if (score.id.isBlank()) "sc_${System.currentTimeMillis()}_${(100..999).random()}" else score.id
+            val cleanNis = score.nis.ifBlank { score.studentId }
+            val scoreId = if (score.id.isBlank()) "sc_${cleanNis}_${normSubjectId}_${score.scoreType}_${score.competenceId}" else score.id
             val scoreToSave = score.copy(
                 id = scoreId,
+                studentId = cleanNis,
+                nis = cleanNis,
                 classId = normClassId,
                 subjectId = normSubjectId,
                 timestamp = System.currentTimeMillis()
             )
 
             localScores.removeAll {
-                it.id == scoreToSave.id || (it.studentId == scoreToSave.studentId && it.subjectId == scoreToSave.subjectId && it.competenceId == scoreToSave.competenceId && it.scoreType == scoreToSave.scoreType)
+                it.id == scoreToSave.id || (it.nis == scoreToSave.nis && it.subjectId == scoreToSave.subjectId && it.competenceId == scoreToSave.competenceId && it.scoreType == scoreToSave.scoreType)
             }
             localScores.add(scoreToSave)
             _scoresState.value = localScores.toList()
@@ -107,9 +103,12 @@ object ScoreRepository {
         } catch (e: Exception) {
             val normClassId = normalizeClassId(score.classId)
             val normSubjectId = normalizeSubjectId(score.subjectId)
-            val scoreId = if (score.id.isBlank()) "sc_${System.currentTimeMillis()}" else score.id
+            val cleanNis = score.nis.ifBlank { score.studentId }
+            val scoreId = if (score.id.isBlank()) "sc_${cleanNis}_${normSubjectId}_${score.scoreType}" else score.id
             val scoreToSave = score.copy(
                 id = scoreId,
+                studentId = cleanNis,
+                nis = cleanNis,
                 classId = normClassId,
                 subjectId = normSubjectId,
                 timestamp = System.currentTimeMillis()
@@ -172,7 +171,16 @@ object ScoreRepository {
                     .await()
             }
             val list = snapshot?.toObjects(Score::class.java) ?: emptyList()
-            if (list.isNotEmpty()) list else localScores.filter { it.classId == normClassId && it.subjectId == normSubjectId }
+            if (list.isNotEmpty()) {
+                list.forEach { item ->
+                    localScores.removeAll { it.id == item.id }
+                    localScores.add(item)
+                }
+                _scoresState.value = localScores.toList()
+                list
+            } else {
+                localScores.filter { it.classId == normClassId && it.subjectId == normSubjectId }
+            }
         } catch (_: Exception) {
             localScores.filter { it.classId == normClassId && it.subjectId == normSubjectId }
         }
@@ -181,15 +189,13 @@ object ScoreRepository {
     fun getScoresForStudent(identifier: String): List<Score> {
         if (identifier.isBlank()) return emptyList()
         val clean = identifier.trim().lowercase()
-        val matching = localScores.filter {
+        return localScores.filter {
             it.studentId.trim().lowercase() == clean ||
+            it.nis.trim().lowercase() == clean ||
             it.studentName.trim().lowercase().contains(clean) ||
             clean.contains(it.studentName.trim().lowercase()) ||
             clean.contains(it.studentId.trim().lowercase())
         }
-        if (matching.isNotEmpty()) return matching
-
-        return localScores.filter { it.studentId == "09231" || it.studentId == "std_1" || it.studentName.contains("Ahmad", ignoreCase = true) }
     }
 
     suspend fun getScoresForClass(
@@ -211,7 +217,16 @@ object ScoreRepository {
                     .await()
             }
             val list = snapshot?.toObjects(Score::class.java) ?: emptyList()
-            if (list.isNotEmpty()) list else localScores.filter { it.classId == normClassId }
+            if (list.isNotEmpty()) {
+                list.forEach { item ->
+                    localScores.removeAll { it.id == item.id }
+                    localScores.add(item)
+                }
+                _scoresState.value = localScores.toList()
+                list
+            } else {
+                localScores.filter { it.classId == normClassId }
+            }
         } catch (_: Exception) {
             localScores.filter { it.classId == normClassId }
         }
@@ -266,9 +281,9 @@ object ScoreRepository {
         if (matchingScores.isNotEmpty()) {
             return matchingScores.map { score ->
                 Student(
-                    id = score.studentId,
-                    name = score.studentName.ifBlank { "Siswa ${score.studentId}" },
-                    nis = score.studentId,
+                    id = score.nis.ifBlank { score.studentId },
+                    name = score.studentName.ifBlank { "Siswa ${score.nis}" },
+                    nis = score.nis.ifBlank { score.studentId },
                     classId = score.classId
                 )
             }.distinctBy { it.id }
