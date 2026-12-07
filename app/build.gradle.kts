@@ -1,6 +1,8 @@
 import java.util.Properties
 import java.net.NetworkInterface
 import java.net.Inet4Address
+import java.net.URI
+import org.gradle.api.GradleException
 
 plugins {
     alias(libs.plugins.android.application)
@@ -53,12 +55,29 @@ fun detectActiveWifiIp(): String {
 }
 
 val autoDetectedWifiIp = detectActiveWifiIp()
-val devHostProp = localProperties.getProperty("dev.host")?.trim() ?: ""
-val devServerHostProp = if (autoDetectedWifiIp.isNotBlank()) autoDetectedWifiIp else (localProperties.getProperty("DEV_SERVER_HOST")?.trim() ?: devHostProp)
-val devModeProp = localProperties.getProperty("dev.mode")?.trim() ?: ""
+val backendUrlEmulator = localProperties.getProperty("backend.url.emulator")?.trim().orEmpty().ifBlank { "http://10.0.2.2:3000/" }
+val explicitDeviceUrl = localProperties.getProperty("backend.url.device")?.trim().orEmpty()
+val explicitDeviceHost = if (explicitDeviceUrl.isNotBlank()) try { URI(explicitDeviceUrl).host.orEmpty() } catch (_: Exception) { "" } else ""
+val deviceHost = when {
+    explicitDeviceHost.isNotBlank() -> explicitDeviceHost
+    autoDetectedWifiIp.isNotBlank() -> autoDetectedWifiIp
+    else -> localProperties.getProperty("DEV_SERVER_HOST")?.trim().orEmpty()
+}
+val backendUrlDevice = when {
+    explicitDeviceUrl.isNotBlank() -> explicitDeviceUrl
+    deviceHost.isNotBlank() -> "http://$deviceHost:3000/"
+    else -> ""
+}
+
+gradle.taskGraph.whenReady {
+    val deviceTaskRequested = allTasks.any { it.project.path == ":app" && it.name.contains("Device", ignoreCase = true) }
+    if (deviceTaskRequested && deviceHost.isBlank()) {
+        throw GradleException("Alamat server untuk flavor device belum diketahui. Isi backend.url.device (contoh: http://192.168.1.10:3000/) atau DEV_SERVER_HOST di local.properties, lalu build ulang.")
+    }
+}
 
 if (autoDetectedWifiIp.isBlank()) {
-    logger.warn("⚠️ WARNING: IP Wi-Fi aktif tidak terdeteksi pada adapter jaringan. BuildConfig.DEV_SERVER_HOST dibiarkan kosong.")
+    logger.warn("⚠️ WARNING: IP Wi-Fi aktif tidak terdeteksi pada adapter jaringan.")
 } else {
     logger.lifecycle("🌐 IP Wi-Fi Otomatis Terdeteksi: $autoDetectedWifiIp")
 }
@@ -70,42 +89,67 @@ android {
     defaultConfig {
         applicationId = "com.example.kawansekolah"
         minSdk = 26
-        targetSdk = 37
+        targetSdk = 35
         versionCode = 1
         versionName = "2.0.3"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
-    buildTypes {
-        debug {
+    signingConfigs {
+        create("release") {
+            val storeFilePath = localProperties.getProperty("KEYSTORE_FILE") ?: System.getenv("KEYSTORE_FILE")
+            if (storeFilePath != null && File(storeFilePath).exists()) {
+                storeFile = File(storeFilePath)
+                storePassword = localProperties.getProperty("KEYSTORE_PASSWORD") ?: System.getenv("KEYSTORE_PASSWORD") ?: ""
+                keyAlias = localProperties.getProperty("KEY_ALIAS") ?: System.getenv("KEY_ALIAS") ?: ""
+                keyPassword = localProperties.getProperty("KEY_PASSWORD") ?: System.getenv("KEY_PASSWORD") ?: ""
+            } else {
+                storeFile = signingConfigs.getByName("debug").storeFile
+                storePassword = signingConfigs.getByName("debug").storePassword
+                keyAlias = signingConfigs.getByName("debug").keyAlias
+                keyPassword = signingConfigs.getByName("debug").keyPassword
+            }
+        }
+    }
+
+    flavorDimensions += "environment"
+    productFlavors {
+        create("emulator") {
+            dimension = "environment"
+            buildConfigField("boolean", "EMULATOR_MODE", "true")
             buildConfigField("boolean", "USE_EMULATOR", "true")
             buildConfigField("boolean", "DEMO_MODE", "true")
-            buildConfigField("String", "DEV_HOST", "\"$devServerHostProp\"")
-            buildConfigField("String", "DEV_SERVER_HOST", "\"$devServerHostProp\"")
-            buildConfigField("String", "DEV_MODE", "\"$devModeProp\"")
-            buildConfigField("String", "BASE_URL", "\"http://10.0.2.2:3000/\"")
+            buildConfigField("String", "DEV_HOST", "\"10.0.2.2\"")
+            buildConfigField("String", "DEV_SERVER_HOST", "\"10.0.2.2\"")
+            buildConfigField("String", "DEV_MODE", "\"emulator\"")
+            buildConfigField("String", "BASE_URL_BACKEND", "\"$backendUrlEmulator\"")
+            buildConfigField("String", "BASE_URL", "\"$backendUrlEmulator\"")
         }
 
-        create("physicalDebug") {
-            initWith(getByName("debug"))
-            matchingFallbacks.add("debug")
-            buildConfigField("boolean", "USE_EMULATOR", "false")
+        create("device") {
+            dimension = "environment"
+            buildConfigField("boolean", "EMULATOR_MODE", "false")
+            buildConfigField("boolean", "USE_EMULATOR", "true")
             buildConfigField("boolean", "DEMO_MODE", "true")
-            buildConfigField("String", "DEV_HOST", "\"$devServerHostProp\"")
-            buildConfigField("String", "DEV_MODE", "\"$devModeProp\"")
-            buildConfigField("String", "BASE_URL", "\"https://GANTI-DENGAN-URL-BACKEND/\"")
+            buildConfigField("String", "DEV_HOST", "\"$deviceHost\"")
+            buildConfigField("String", "DEV_SERVER_HOST", "\"$deviceHost\"")
+            buildConfigField("String", "DEV_MODE", "\"device\"")
+            buildConfigField("String", "BASE_URL_BACKEND", "\"$backendUrlDevice\"")
+            buildConfigField("String", "BASE_URL", "\"$backendUrlDevice\"")
+        }
+    }
+
+    buildTypes {
+        debug {
+            versionNameSuffix = "-debug"
         }
 
         release {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            buildConfigField("boolean", "USE_EMULATOR", "false")
-            buildConfigField("boolean", "DEMO_MODE", "false")
-            buildConfigField("String", "DEV_HOST", "\"\"")
-            buildConfigField("String", "DEV_MODE", "\"\"")
-            buildConfigField("String", "BASE_URL", "\"https://GANTI-DENGAN-URL-BACKEND/\"")
+            signingConfig = signingConfigs.getByName("release")
         }
     }
 
@@ -164,7 +208,7 @@ val startLocalServices = tasks.register<StartLocalServicesTask>("startLocalServi
     autoStartEnabled.set(shouldRunAutoStart)
 }
 
-tasks.matching { it.name == "installDebug" || it.name == "installPhysicalDebug" }.configureEach {
+tasks.matching { it.name.startsWith("install") && it.name.contains("Debug") }.configureEach {
     dependsOn(startLocalServices)
 }
 

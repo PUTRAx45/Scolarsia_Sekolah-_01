@@ -3,9 +3,7 @@ package com.example.kawansekolah
 import android.content.Context
 import android.os.Build
 import android.util.Log
-import com.example.kawansekolah.utils.DevHost
 import com.google.firebase.Firebase
-import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.firestore
 import com.google.firebase.firestore.firestoreSettings
@@ -56,48 +54,26 @@ object FirebaseEmulatorHelper {
         useEmulator: Boolean = BuildConfig.USE_EMULATOR,
         overrideHost: String? = null
     ) {
-        if (!useEmulator || isEmulatorConfigured) {
-            val hostStr = if (configuredHost.isNotBlank()) configuredHost else DevHost.getHost(context)
-            Log.i("ScolarsiaNet", "Auth -> $hostStr:9099, Firestore -> $hostStr:8081, Backend -> $hostStr:3000, emulatorApplied=$isEmulatorConfigured")
-            return
-        }
-
-        val (host, hostSource) = if (overrideHost != null) Pair(overrideHost, "Override Dialog") else DevHost.getHostWithSource(context)
-        val targetHost = host.trim().ifBlank {
+        if (!BuildConfig.DEBUG || !useEmulator || isEmulatorConfigured) return
+        val host = (overrideHost ?: BuildConfig.DEV_SERVER_HOST).trim().ifBlank {
             if (isPhysicalDevice()) "127.0.0.1" else "10.0.2.2"
         }
 
         try {
-            val activeProjectId = try { FirebaseApp.getInstance().options.projectId } catch (_: Exception) { "Unknown" }
-
-            try {
-                Firebase.auth.useEmulator(targetHost, 9099)
-            } catch (e: Exception) {
-                Log.w("ScolarsiaNet", "Auth emulator setup exception: ${e.message}")
+            Firebase.auth.useEmulator(host, 9099)
+            Firebase.firestore.firestoreSettings = firestoreSettings {
+                setLocalCacheSettings(memoryCacheSettings { })
             }
-
-            try {
-                Firebase.firestore.firestoreSettings = firestoreSettings {
-                    setLocalCacheSettings(memoryCacheSettings { })
-                }
-            } catch (e: Exception) {
-                Log.w("ScolarsiaNet", "Firestore settings setup exception: ${e.message}")
-            }
-
-            try {
-                Firebase.firestore.useEmulator(targetHost, 8081)
-            } catch (e: Exception) {
-                Log.w("ScolarsiaNet", "Firestore emulator setup exception: ${e.message}")
-            }
-
+            Firebase.firestore.useEmulator(host, 8081)
             isEmulatorConfigured = true
-            configuredHost = targetHost
-
-            Log.i("ScolarsiaNet", "Auth -> $targetHost:9099, Firestore -> $targetHost:8081, Backend -> $targetHost:3000, emulatorApplied=true (Source: $hostSource)")
-            Log.d("ScolarsiaNet", "✅ Firestore & Auth emulator terhubung ke $targetHost (Project: '$activeProjectId', Sumber: $hostSource)")
+            configuredHost = host
+            Log.i("ScolarsiaNet", "✅ Auth -> $host:9099, Firestore -> $host:8081 connected")
+        } catch (e: IllegalStateException) {
+            isEmulatorConfigured = true
+            configuredHost = host
         } catch (e: Exception) {
             isEmulatorConfigured = true
-            Log.e("ScolarsiaNet", "❌ Firestore/Auth emulator setup exception di host '$targetHost': ${e.message}")
+            Log.w("ScolarsiaNet", "Emulator setup exception: ${e.message}")
         }
     }
 }
