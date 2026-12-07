@@ -3,6 +3,8 @@ package com.example.kawansekolah.data.network
 import com.example.kawansekolah.BuildConfig
 import com.example.kawansekolah.data.model.AiInsightRequest
 import com.example.kawansekolah.data.model.AiInsightResponse
+import com.google.firebase.Firebase
+import com.google.firebase.auth.auth
 import okhttp3.Interceptor
 import okhttp3.OkHttpClient
 import okhttp3.Response
@@ -14,6 +16,29 @@ import retrofit2.http.Header
 import retrofit2.http.POST
 import java.io.IOException
 import java.util.concurrent.TimeUnit
+
+class IdTokenInterceptor(private val auth: com.google.firebase.auth.FirebaseAuth = Firebase.auth) : Interceptor {
+    override fun intercept(chain: Interceptor.Chain): Response {
+        var request = chain.request()
+        if (request.header("Authorization").isNullOrBlank()) {
+            val user = auth.currentUser
+            val token = if (user != null) {
+                try {
+                    com.google.android.gms.tasks.Tasks.await(user.getIdToken(false)).token
+                } catch (_: Exception) {
+                    null
+                }
+            } else {
+                null
+            }
+
+            if (!token.isNullOrBlank()) {
+                request = request.newBuilder().header("Authorization", "Bearer $token").build()
+            }
+        }
+        return chain.proceed(request)
+    }
+}
 
 interface ApiService {
 
@@ -78,6 +103,7 @@ interface ApiService {
             }
 
             val client = OkHttpClient.Builder()
+                .addInterceptor(IdTokenInterceptor())
                 .addInterceptor(dynamicHostInterceptor)
                 .addInterceptor(retryInterceptor)
                 .addInterceptor(logging)
