@@ -39,20 +39,20 @@ fun InputNilaiScreen(
 ) {
     val coroutineScope = rememberCoroutineScope()
 
-    val kelasList = remember { ScoreRepository.getDummyKelasList() }
-    val subjectsList = remember { ScoreRepository.getDummySubjectsList() }
-    val periodeList = remember { ScoreRepository.getDummyPeriodeList() }
+    val kelasList = remember { ScoreRepository.getKelasList() }
+    val subjectsList = remember { ScoreRepository.getSubjectsList() }
+    val periodeList = remember { ScoreRepository.getPeriodeList() }
 
-    val defaultClass = Kelas("cls_9a", "Kelas 9-A", "guru_wali_01", "SMP", 9)
-    val defaultSubject = SubjectEntity("subj_matematika_9", "guru_smp_01", "Matematika", "SMP", 9)
-    val defaultPeriode = Periode("per_1", "Semester Ganjil 2026/2027", "Ganjil", "2026/2027")
-    val defaultKompetensi = Kompetensi("komp_1", "subj_matematika_9", "3.1", "Aritmatika & Aljabar")
+    val defaultClass = Kelas("kelas_xa", "Kelas X-A", "wali_01", "SMA", 10)
+    val defaultSubject = SubjectEntity("subj_matematika_10", "guru_01", "Matematika", "SMA", 10)
+    val defaultPeriode = Periode("periode_ganjil", "Semester Ganjil 2026/2027", "Ganjil", "2026/2027")
+    val defaultKompetensi = Kompetensi("komp_1", "subj_matematika_10", "3.1", "Aritmatika & Aljabar")
 
     var selectedClass by remember { mutableStateOf(kelasList.firstOrNull() ?: defaultClass) }
     var selectedSubject by remember { mutableStateOf(subjectsList.firstOrNull() ?: defaultSubject) }
     var selectedPeriode by remember { mutableStateOf(periodeList.firstOrNull() ?: defaultPeriode) }
 
-    val kompetensiList = remember(selectedSubject.id) { ScoreRepository.getDummyKompetensiList(selectedSubject.id) }
+    val kompetensiList = remember(selectedSubject.id) { ScoreRepository.getKompetensiList(selectedSubject.id) }
     var selectedKompetensi by remember { mutableStateOf(kompetensiList.firstOrNull() ?: defaultKompetensi) }
 
     var selectedScoreType by remember { mutableStateOf("KUIS_HARIAN") }

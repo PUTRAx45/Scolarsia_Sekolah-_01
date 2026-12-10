@@ -4,9 +4,15 @@ import java.util.Locale
 
 data class CsvParseResult(
     val lineNumber: Int,
+    val rowIndex: Int,
     val studentId: String,
     val studentName: String,
     val score: Double,
+    val tugas: Double = 0.0,
+    val uts: Double = 0.0,
+    val uas: Double = 0.0,
+    val nilaiAkhir: Double = 0.0,
+    val grade: String = "",
     val scoreType: String,
     val isValid: Boolean,
     val errorMessage: String? = null
@@ -44,21 +50,22 @@ object ScoreValidator {
     fun detectColumnMapping(headerLine: String): ColumnMapping {
         val trimmed = headerLine.trim().replace("\uFEFF", "").replace("\uFFFE", "")
         val delimiter = if (trimmed.contains(";")) ";" else ","
-        val tokens = trimmed.split(delimiter).map { it.trim().lowercase().removeSurrounding("\"") }
+        val tokens = trimmed.split(delimiter).map { it.trim().lowercase(Locale.ROOT).removeSurrounding("\"") }
 
         val mapping = ColumnMapping()
 
         tokens.forEachIndexed { index, token ->
+            val cleanToken = token.trim().lowercase(Locale.ROOT)
             when {
-                token.contains("tugas") -> mapping.tugasIndex = index
-                token.contains("uts") -> mapping.utsIndex = index
-                token.contains("uas") -> mapping.uasIndex = index
-                token.contains("nilai_akhir") || token.contains("akhir") -> mapping.nilaiAkhirIndex = index
-                token.contains("grade") -> mapping.gradeIndex = index
-                mapping.idIndex == -1 && (token.contains("id") || token.contains("nis") || token.contains("nim") || token.contains("no") || token.contains("code")) -> mapping.idIndex = index
-                mapping.nameIndex == -1 && (token.contains("nama") || token.contains("name") || token.contains("siswa") || token.contains("murid")) -> mapping.nameIndex = index
-                mapping.scoreIndex == -1 && (token.contains("nilai") || token.contains("score") || token.contains("kuis") || token.contains("point") || token.contains("angka")) -> mapping.scoreIndex = index
-                mapping.typeIndex == -1 && (token.contains("jenis") || token.contains("tipe") || token.contains("type") || token.contains("kategori")) -> mapping.typeIndex = index
+                cleanToken.contains("tugas") -> mapping.tugasIndex = index
+                cleanToken.contains("uts") -> mapping.utsIndex = index
+                cleanToken.contains("uas") -> mapping.uasIndex = index
+                cleanToken.contains("nilai_akhir") || cleanToken.contains("akhir") -> mapping.nilaiAkhirIndex = index
+                cleanToken.contains("grade") -> mapping.gradeIndex = index
+                mapping.idIndex == -1 && (cleanToken.contains("nim") || cleanToken.contains("nis") || cleanToken.contains("id") || cleanToken.contains("no") || cleanToken.contains("code")) -> mapping.idIndex = index
+                mapping.nameIndex == -1 && (cleanToken.contains("nama") || cleanToken.contains("name") || cleanToken.contains("siswa") || cleanToken.contains("murid")) -> mapping.nameIndex = index
+                mapping.scoreIndex == -1 && (cleanToken.contains("nilai") || cleanToken.contains("score") || cleanToken.contains("kuis") || cleanToken.contains("point") || cleanToken.contains("angka")) -> mapping.scoreIndex = index
+                mapping.typeIndex == -1 && (cleanToken.contains("jenis") || cleanToken.contains("tipe") || cleanToken.contains("type") || cleanToken.contains("kategori")) -> mapping.typeIndex = index
             }
         }
 
@@ -71,18 +78,19 @@ object ScoreValidator {
 
     fun parseCsvRow(lineNumber: Int, line: String): CsvParseResult {
         val mapping = ColumnMapping(idIndex = 0, nameIndex = 1, scoreIndex = 2, typeIndex = 3)
-        return parseCsvRowSmart(lineNumber, line, mapping)
+        return parseCsvRowSmart(lineNumber, lineNumber, line, mapping)
     }
 
-    fun parseCsvRowSmart(lineNumber: Int, line: String, mapping: ColumnMapping): CsvParseResult {
+    fun parseCsvRowSmart(lineNumber: Int, rowIndex: Int, line: String, mapping: ColumnMapping): CsvParseResult {
         val trimmed = line.trim().replace("\uFEFF", "").replace("\uFFFE", "")
         if (trimmed.isBlank() || trimmed.startsWith("#")) {
             return CsvParseResult(
                 lineNumber = lineNumber,
+                rowIndex = rowIndex,
                 studentId = "",
                 studentName = "",
                 score = 0.0,
-                scoreType = "",
+                scoreType = "REKAP_NILAI",
                 isValid = false,
                 errorMessage = "Baris kosong atau komentar"
             )
@@ -92,13 +100,17 @@ object ScoreValidator {
         val tokens = trimmed.split(delimiter).map { it.trim().removeSurrounding("\"") }
 
         if (tokens.isEmpty()) {
-            return CsvParseResult(lineNumber, "", "", 0.0, "", false, "Baris kosong")
+            return CsvParseResult(lineNumber, rowIndex, "", "", 0.0, scoreType = "REKAP_NILAI", isValid = false, errorMessage = "Baris kosong")
         }
 
         var detectedId = ""
         var detectedName = ""
-        var detectedScore: Double? = null
-        var rawType = "KUIS_HARIAN"
+        var tugasVal: Double
+        var utsVal: Double
+        var uasVal: Double
+        var akhirVal: Double
+        var gradeStr: String
+        var rawType = if (mapping.isWideFormat) "REKAP_NILAI" else "KUIS_HARIAN"
 
         if (mapping.idIndex in tokens.indices) {
             detectedId = tokens[mapping.idIndex]
@@ -107,124 +119,112 @@ object ScoreValidator {
             detectedName = tokens[mapping.nameIndex]
         }
 
-        if (mapping.isWideFormat) {
-            val tugasVal = tokens.getOrNull(mapping.tugasIndex)?.replace(",", ".")?.toDoubleOrNull()
-            val utsVal = tokens.getOrNull(mapping.utsIndex)?.replace(",", ".")?.toDoubleOrNull()
-            val uasVal = tokens.getOrNull(mapping.uasIndex)?.replace(",", ".")?.toDoubleOrNull()
-            val akhirVal = tokens.getOrNull(mapping.nilaiAkhirIndex)?.replace(",", ".")?.toDoubleOrNull()
-
-            val components = listOfNotNull(tugasVal, utsVal, uasVal, akhirVal)
-            val invalidComponent = components.firstOrNull { !validateScore(it) }
-
-            if (invalidComponent != null) {
-                return CsvParseResult(
-                    lineNumber = lineNumber,
-                    studentId = detectedId.ifBlank { "std_$lineNumber" },
-                    studentName = detectedName.ifBlank { "Siswa $lineNumber" },
-                    score = invalidComponent,
-                    scoreType = "KUIS_HARIAN",
-                    isValid = false,
-                    errorMessage = "Komponen nilai '$invalidComponent' tidak valid (harus 0.0 - 100.0)"
-                )
-            }
-
-            detectedScore = akhirVal ?: if (components.isNotEmpty()) components.average() else null
-        } else {
-            if (mapping.scoreIndex in tokens.indices) {
-                detectedScore = tokens[mapping.scoreIndex].replace(",", ".").toDoubleOrNull()
-            }
-            if (mapping.typeIndex in tokens.indices) {
-                rawType = tokens[mapping.typeIndex].uppercase()
-            }
-        }
-
-        if (detectedScore == null) {
-            tokens.forEachIndexed { idx, token ->
-                val num = token.replace(",", ".").toDoubleOrNull()
-                if (num != null && validateScore(num) && detectedScore == null && idx != mapping.idIndex) {
-                    detectedScore = num
-                }
-            }
-        }
-
         if (detectedId.isBlank()) {
-            tokens.forEachIndexed { idx, token ->
-                if (detectedId.isBlank() && idx != mapping.nameIndex && idx != mapping.scoreIndex) {
-                    if (token.all { it.isDigit() } || token.startsWith("std", ignoreCase = true) || token.startsWith("nis", ignoreCase = true) || token.startsWith("nim", ignoreCase = true)) {
-                        detectedId = token
-                    }
-                }
-            }
+            return CsvParseResult(lineNumber, rowIndex, "", detectedName, 0.0, scoreType = rawType, isValid = false, errorMessage = "NIS/NIM wajib diisi")
         }
 
         if (detectedName.isBlank()) {
-            tokens.forEachIndexed { idx, token ->
-                if (detectedName.isBlank() && idx != mapping.idIndex && idx != mapping.scoreIndex && token.isNotBlank() && token.any { it.isLetter() }) {
-                    detectedName = token
+            return CsvParseResult(lineNumber, rowIndex, detectedId, "", 0.0, scoreType = rawType, isValid = false, errorMessage = "Nama siswa wajib diisi")
+        }
+
+        if (mapping.isWideFormat) {
+            val rawTugas = tokens.getOrNull(mapping.tugasIndex)?.replace(",", ".")?.toDoubleOrNull()
+            val rawUts = tokens.getOrNull(mapping.utsIndex)?.replace(",", ".")?.toDoubleOrNull()
+            val rawUas = tokens.getOrNull(mapping.uasIndex)?.replace(",", ".")?.toDoubleOrNull()
+            val rawAkhir = tokens.getOrNull(mapping.nilaiAkhirIndex)?.replace(",", ".")?.toDoubleOrNull()
+            gradeStr = tokens.getOrNull(mapping.gradeIndex)?.uppercase(Locale.ROOT) ?: ""
+
+            if (rawTugas == null || !validateScore(rawTugas)) {
+                return CsvParseResult(lineNumber, rowIndex, detectedId, detectedName, 0.0, scoreType = "REKAP_NILAI", isValid = false, errorMessage = "Nilai Tugas '${tokens.getOrNull(mapping.tugasIndex)}' tidak valid (harus 0 - 100)")
+            }
+            if (rawUts == null || !validateScore(rawUts)) {
+                return CsvParseResult(lineNumber, rowIndex, detectedId, detectedName, 0.0, scoreType = "REKAP_NILAI", isValid = false, errorMessage = "Nilai UTS '${tokens.getOrNull(mapping.utsIndex)}' tidak valid (harus 0 - 100)")
+            }
+            if (rawUas == null || !validateScore(rawUas)) {
+                return CsvParseResult(lineNumber, rowIndex, detectedId, detectedName, 0.0, scoreType = "REKAP_NILAI", isValid = false, errorMessage = "Nilai UAS '${tokens.getOrNull(mapping.uasIndex)}' tidak valid (harus 0 - 100)")
+            }
+
+            tugasVal = rawTugas
+            utsVal = rawUts
+            uasVal = rawUas
+            akhirVal = rawAkhir ?: ((tugasVal * 0.3) + (utsVal * 0.3) + (uasVal * 0.4))
+
+            if (!validateScore(akhirVal)) {
+                return CsvParseResult(lineNumber, rowIndex, detectedId, detectedName, 0.0, scoreType = "REKAP_NILAI", isValid = false, errorMessage = "Nilai Akhir '$akhirVal' tidak valid (harus 0 - 100)")
+            }
+
+            if (gradeStr.isBlank() || gradeStr !in listOf("A", "B", "C", "D", "E")) {
+                gradeStr = when {
+                    akhirVal >= 85.0 -> "A"
+                    akhirVal >= 75.0 -> "B"
+                    akhirVal >= 65.0 -> "C"
+                    akhirVal >= 55.0 -> "D"
+                    else -> "E"
                 }
             }
-        }
 
-        if (detectedId.isBlank() && detectedName.isNotBlank()) {
-            detectedId = "std_${detectedName.lowercase(Locale.ROOT).replace(" ", "_")}"
-        }
-
-        if (detectedName.isBlank() && detectedId.isNotBlank()) {
-            detectedName = "Siswa $detectedId"
-        }
-
-        if (detectedId.isBlank() || detectedName.isBlank()) {
             return CsvParseResult(
                 lineNumber = lineNumber,
+                rowIndex = rowIndex,
                 studentId = detectedId,
                 studentName = detectedName,
-                score = detectedScore ?: 0.0,
-                scoreType = rawType,
-                isValid = false,
-                errorMessage = "Format baris CSV tidak dapat diidentifikasi (wajib memuat ID/NIS, Nama, dan Nilai)"
+                score = akhirVal,
+                tugas = tugasVal,
+                uts = utsVal,
+                uas = uasVal,
+                nilaiAkhir = akhirVal,
+                grade = gradeStr,
+                scoreType = "REKAP_NILAI",
+                isValid = true
             )
-        }
+        } else {
+            var scoreNum: Double? = null
+            if (mapping.scoreIndex in tokens.indices) {
+                scoreNum = tokens[mapping.scoreIndex].replace(",", ".").toDoubleOrNull()
+            }
+            if (mapping.typeIndex in tokens.indices) {
+                rawType = tokens[mapping.typeIndex].uppercase(Locale.ROOT)
+            }
 
-        val scoreVal = detectedScore
-        if (scoreVal == null || !validateScore(scoreVal)) {
+            if (scoreNum == null || !validateScore(scoreNum)) {
+                return CsvParseResult(lineNumber, rowIndex, detectedId, detectedName, 0.0, scoreType = rawType, isValid = false, errorMessage = "Nilai '$scoreNum' tidak valid (harus 0 - 100)")
+            }
+
+            val finalType = when {
+                rawType.contains("KARAKTER") || rawType.contains("SIKAP") -> "KARAKTER"
+                rawType.contains("REKAP") -> "REKAP_NILAI"
+                rawType.contains("KUIS") || rawType.contains("HARIAN") -> "KUIS_HARIAN"
+                else -> ""
+            }
+
+            if (finalType.isBlank()) {
+                return CsvParseResult(
+                    lineNumber = lineNumber,
+                    rowIndex = rowIndex,
+                    studentId = detectedId,
+                    studentName = detectedName,
+                    score = scoreNum,
+                    scoreType = rawType,
+                    isValid = false,
+                    errorMessage = "Jenis nilai '$rawType' tidak valid"
+                )
+            }
+
             return CsvParseResult(
                 lineNumber = lineNumber,
+                rowIndex = rowIndex,
                 studentId = detectedId,
                 studentName = detectedName,
-                score = scoreVal ?: 0.0,
-                scoreType = rawType,
-                isValid = false,
-                errorMessage = "Nilai '${detectedScore ?: tokens.getOrNull(2) ?: "kosong"}' tidak valid (harus rentang 0.0 - 100.0)"
+                score = scoreNum,
+                tugas = scoreNum,
+                uts = scoreNum,
+                uas = scoreNum,
+                nilaiAkhir = scoreNum,
+                grade = if (scoreNum >= 85) "A" else if (scoreNum >= 75) "B" else "C",
+                scoreType = finalType,
+                isValid = true
             )
         }
-
-        val scoreType = when {
-            rawType.contains("KARAKTER") || rawType.contains("SIKAP") -> "KARAKTER"
-            rawType.contains("KUIS_HARIAN") || rawType.contains("KUIS") || rawType.contains("HARIAN") -> "KUIS_HARIAN"
-            else -> ""
-        }
-
-        if (scoreType.isBlank()) {
-            return CsvParseResult(
-                lineNumber = lineNumber,
-                studentId = detectedId,
-                studentName = detectedName,
-                score = scoreVal,
-                scoreType = rawType,
-                isValid = false,
-                errorMessage = "Jenis nilai '$rawType' tidak valid. Gunakan KUIS_HARIAN atau KARAKTER"
-            )
-        }
-
-        return CsvParseResult(
-            lineNumber = lineNumber,
-            studentId = detectedId,
-            studentName = detectedName,
-            score = scoreVal,
-            scoreType = scoreType,
-            isValid = true,
-            errorMessage = null
-        )
     }
 
     fun validateCsvContent(csvContent: String): List<CsvParseResult> {
@@ -239,11 +239,13 @@ object ScoreValidator {
         val hasHeader = mapping.idIndex != -1 || mapping.nameIndex != -1 || mapping.scoreIndex != -1 || mapping.isWideFormat
 
         val startIndex = if (hasHeader) 1 else 0
+        var currentDataRow = 1
 
         for (i in startIndex until lines.size) {
             val line = lines[i]
             val lineNumber = i + 1
-            results.add(parseCsvRowSmart(lineNumber, line, mapping))
+            results.add(parseCsvRowSmart(lineNumber, currentDataRow, line, mapping))
+            currentDataRow++
         }
 
         return results

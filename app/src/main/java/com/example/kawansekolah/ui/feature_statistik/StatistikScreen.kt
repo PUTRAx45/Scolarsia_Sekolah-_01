@@ -28,7 +28,7 @@ fun StatistikScreen(
     userRole: String,
     userId: String
 ) {
-    val kelasList = remember { ScoreRepository.getDummyKelasList() }
+    val kelasList = remember { ScoreRepository.getKelasList() }
     val selectedClass = remember { kelasList.first() }
 
     var scoresList by remember { mutableStateOf(emptyList<Double>()) }

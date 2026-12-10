@@ -6,6 +6,14 @@ import com.example.kawansekolah.data.model.UserRole
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
 
+fun resolveActiveRole(storedRole: String?, storedUid: String?, currentUid: String, roles: List<String>): String? {
+    val normalized = roles.map { it.uppercase() }
+    if (normalized.isEmpty()) return null
+    val stored = storedRole?.uppercase()
+    if (storedUid == currentUid && stored != null && stored in normalized) return stored
+    return normalized.singleOrNull()
+}
+
 class UserSessionManager(context: Context) {
     private val prefs: SharedPreferences =
         context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
@@ -20,9 +28,11 @@ class UserSessionManager(context: Context) {
         private const val KEY_IS_SUPER_ADMIN = "is_super_admin"
         private const val KEY_ALLOWED_ROLES = "allowed_roles"
         private const val KEY_EMAIL_HISTORY = "login_email_history"
+        private const val KEY_STORED_UID = "stored_uid"
+        private const val KEY_MANUAL_LOGGED_OUT = "manual_logged_out"
     }
 
-    fun saveSession(userName: String, role: UserRole, className: String = "", isSuperAdmin: Boolean = false) {
+    fun saveSession(userName: String, role: UserRole, className: String = "", isSuperAdmin: Boolean = false, uid: String = "") {
         prefs.edit().apply {
             putBoolean(KEY_IS_LOGGED_IN, true)
             putString(KEY_USER_NAME, userName)
@@ -30,8 +40,22 @@ class UserSessionManager(context: Context) {
             putString(KEY_VIEW_AS_ROLE, role.name)
             putString(KEY_USER_CLASS, className)
             putBoolean(KEY_IS_SUPER_ADMIN, isSuperAdmin)
+            putString(KEY_STORED_UID, uid)
+            putBoolean(KEY_MANUAL_LOGGED_OUT, false)
             commit()
         }
+    }
+
+    fun getStoredUid(): String? {
+        return prefs.getString(KEY_STORED_UID, null)
+    }
+
+    fun setManualLoggedOut(value: Boolean) {
+        prefs.edit().putBoolean(KEY_MANUAL_LOGGED_OUT, value).commit()
+    }
+
+    fun isManualLoggedOut(): Boolean {
+        return prefs.getBoolean(KEY_MANUAL_LOGGED_OUT, false)
     }
 
     fun getUserClass(): String {
@@ -124,6 +148,7 @@ class UserSessionManager(context: Context) {
         prefs.edit().apply {
             clear()
             putStringSet(KEY_EMAIL_HISTORY, emailHistory)
+            putBoolean(KEY_MANUAL_LOGGED_OUT, true)
             commit()
         }
     }

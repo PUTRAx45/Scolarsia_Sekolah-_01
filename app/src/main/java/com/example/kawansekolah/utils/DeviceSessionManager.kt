@@ -70,16 +70,37 @@ object DeviceSessionManager {
         } catch (_: Exception) {}
     }
 
-    fun markCurrentSessionInactive(context: Context, userUid: String) {
-        if (userUid.isBlank()) return
+    fun markCurrentSessionInactive(context: Context, userUid: String, onComplete: () -> Unit = {}) {
+        if (userUid.isBlank()) {
+            onComplete()
+            return
+        }
         val deviceId = getDeviceId(context)
+        var pendingCount = 2
+        val done = {
+            pendingCount--
+            if (pendingCount <= 0) {
+                onComplete()
+            }
+        }
+
         try {
             Firebase.firestore.collection(FirestoreCollections.PENGGUNA)
                 .document(userUid)
                 .collection("sesiPerangkat")
                 .document(deviceId)
                 .update("aktif", false, "terakhirAktif", System.currentTimeMillis())
-        } catch (_: Exception) {}
+                .addOnCompleteListener { done() }
+        } catch (_: Exception) { done() }
+
+        try {
+            Firebase.firestore.collection("users")
+                .document(userUid)
+                .collection("sessions")
+                .document(deviceId)
+                .update("aktif", false, "terakhirAktif", System.currentTimeMillis())
+                .addOnCompleteListener { done() }
+        } catch (_: Exception) { done() }
     }
 
     fun listenOtherSessions(

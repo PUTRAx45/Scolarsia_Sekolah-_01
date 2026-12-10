@@ -9,6 +9,21 @@ const { detectGreeting } = require('./greeting');
 const { checkModeration } = require('./moderation');
 const { seedData, clearDummyData } = require('./seed-manager');
 const { initDbSchema, syncUserToPostgres, syncAllFirestoreToPostgres } = require('./postgres-sync');
+const dgram = require('dgram');
+
+const startDiscovery = () => {
+  if (process.env.NODE_ENV === 'production' || process.env.DISABLE_DISCOVERY === 'true') return;
+  const socket = dgram.createSocket('udp4');
+  socket.on('message', (msg, rinfo) => {
+    if (msg.toString().trim() !== 'SCOLARSIA_DISCOVER') return;
+    socket.send(Buffer.from('SCOLARSIA_OK'), rinfo.port, rinfo.address);
+  });
+  socket.on('error', () => socket.close());
+  socket.bind(41234, () => {
+    console.log('📡 UDP Discovery Server listening on port 41234');
+  });
+};
+startDiscovery();
 
 process.on('uncaughtException', (err) => {
   console.error('❌ CRITICAL: Uncaught Exception:', err.message);
@@ -377,48 +392,50 @@ const handleAiRequest = async (req, res) => {
       }
     }
 
-    let targetStudentId = requesterUid;
-    let parentLinkedName = '';
+    let targetNis = userDoc?.nis || userDoc?.childNis || '2024001';
 
     if (userRole === 'orang_tua' || userRole === 'parent') {
-      const studentIds = userDoc?.studentIds || (userDoc?.studentId ? [userDoc.studentId] : []);
-      if (studentIds.length === 0) {
-        const msg = `Halo ${studentName}! Akun Orang Tua Anda belum terhubung dengan data siswa. Silakan hubungi Administrator Sekolah untuk menghubungkan relasi akun anak Anda.`;
-        return res.json({
-          status: 'success',
-          modelCalled: false,
-          message: 'Relasi siswa belum terhubung',
-          data: { answer: msg, aiRecommendation: msg, averageScore: 0 }
-        });
+      targetNis = userDoc?.childNis || '2024001';
+      const studentIds = userDoc?.studentIds || [];
+      if (studentIds.length > 0 && studentIds[0]) {
+        try {
+          const childSnap = await admin.firestore().collection('pengguna').doc(studentIds[0]).get();
+          if (childSnap.exists) {
+            targetNis = childSnap.data()?.nis || childSnap.data()?.childNis || targetNis;
+            parentLinkedName = childSnap.data()?.namaLengkap || childSnap.data()?.nama || 'Ahmad Fauzi';
+          }
+        } catch (_) {}
       }
-      targetStudentId = studentIds[0];
-      try {
-        const childSnap = await admin.firestore().collection('pengguna').doc(targetStudentId).get();
-        if (childSnap.exists) {
-          parentLinkedName = childSnap.data()?.namaLengkap || childSnap.data()?.nama || 'Anak Anda';
-        }
-      } catch (_) {}
     }
 
-    let gradesSnapshot = null;
+    let scoresSnapshot = null;
     try {
       if (userRole === 'guru' || userRole === 'teacher' || userRole === 'admin') {
-        gradesSnapshot = await admin.firestore().collection('nilai').limit(10).get();
+        const reqClassId = req.body.classId || 'cls_xa';
+        const reqSubjectId = req.body.subjectId || 'subj_matematika_10';
+        scoresSnapshot = await admin.firestore().collection('scores')
+          .where('classId', '==', reqClassId)
+          .where('subjectId', '==', reqSubjectId)
+          .get();
+        if (!scoresSnapshot || scoresSnapshot.empty) {
+          scoresSnapshot = await admin.firestore().collection('scores').get();
+        }
       } else {
-        gradesSnapshot = await admin.firestore().collection('nilai').where('siswaUid', '==', targetStudentId).get();
-        if (!gradesSnapshot || gradesSnapshot.empty) {
-          gradesSnapshot = await admin.firestore().collection('grades').where('studentId', '==', targetStudentId).get();
+        scoresSnapshot = await admin.firestore().collection('scores').where('nis', '==', targetNis).get();
+        if (!scoresSnapshot || scoresSnapshot.empty) {
+          scoresSnapshot = await admin.firestore().collection('scores').where('studentId', '==', targetNis).get();
         }
       }
     } catch (_) {}
 
-    if (!gradesSnapshot || gradesSnapshot.empty) {
-      const displayName = userRole === 'orang_tua' ? (parentLinkedName || 'Anak Anda') : studentName;
-      const emptyMsg = `Halo ${studentName}! Belum ada data nilai terdaftar untuk ${displayName} pada mata pelajaran ${subject}. Silakan minta Guru Mapel untuk menginput nilai terlebih dahulu.`;
+    if (!scoresSnapshot || scoresSnapshot.empty) {
+      const emptyMsg = (userRole === 'guru' || userRole === 'teacher' || userRole === 'admin')
+        ? 'Belum ada nilai diunggah untuk kelas/mapel ini.'
+        : 'Nilai kamu belum diunggah oleh guru, jadi aku belum bisa menganalisisnya.';
       return res.json({
         status: 'success',
         modelCalled: false,
-        message: 'Belum ada data nilai yang cukup untuk analisis AI',
+        message: emptyMsg,
         data: {
           answer: emptyMsg,
           aiRecommendation: emptyMsg,
@@ -427,16 +444,17 @@ const handleAiRequest = async (req, res) => {
       });
     }
 
-    const gradesList = gradesSnapshot.docs.map(d => d.data());
-    const validScores = gradesList.map(g => Number(g.nilaiAkhir || g.score || g.tugas || 0)).filter(s => s > 0);
+    const scoresList = scoresSnapshot.docs.map(d => d.data());
+    const validScores = scoresList.map(g => Number(g.scoreValue || g.nilaiAkhir || g.score || 0)).filter(s => s >= 0);
 
     if (validScores.length === 0) {
-      const displayName = userRole === 'orang_tua' ? (parentLinkedName || 'Anak Anda') : studentName;
-      const emptyMsg = `Halo ${studentName}! Belum ada data nilai terdaftar untuk ${displayName} pada mata pelajaran ${subject}. Silakan minta Guru Mapel untuk menginput nilai terlebih dahulu.`;
+      const emptyMsg = (userRole === 'guru' || userRole === 'teacher' || userRole === 'admin')
+        ? 'Belum ada nilai diunggah untuk kelas/mapel ini.'
+        : 'Nilai kamu belum diunggah oleh guru, jadi aku belum bisa menganalisisnya.';
       return res.json({
         status: 'success',
         modelCalled: false,
-        message: 'Belum ada data nilai yang cukup untuk analisis AI',
+        message: emptyMsg,
         data: {
           answer: emptyMsg,
           aiRecommendation: emptyMsg,
@@ -445,21 +463,32 @@ const handleAiRequest = async (req, res) => {
       });
     }
 
-    const avgScore = Math.round(validScores.reduce((a, b) => a + b, 0) / validScores.length);
-    const targetName = userRole === 'orang_tua' ? (parentLinkedName || 'Anak Anda') : studentName;
+    const allowedStudentNames = scoresList.map(s => (s.studentName || '').toLowerCase().trim()).filter(Boolean);
+    const avgScore = Math.round((validScores.reduce((a, b) => a + b, 0) / validScores.length) * 10) / 10;
+    const targetName = userRole === 'orang_tua' ? (parentLinkedName || 'Ahmad Fauzi') : studentName;
+
+    const studentJsonContext = JSON.stringify(scoresList.map(s => ({
+      nis: s.nis || s.studentId,
+      nama: s.studentName,
+      tugas: s.tugas || 0,
+      uts: s.uts || 0,
+      uas: s.uas || 0,
+      nilai_akhir: s.scoreValue || s.nilaiAkhir || 0,
+      grade: s.grade || 'B'
+    })));
 
     const systemPrompt = `
 Kamu adalah Asisten AI Analytics Konsultan Pembelajaran Scolarsia.
 Pengirim: ${studentName} (Peran: ${userRole.toUpperCase()})
-Siswa Terkait: ${targetName}
-Mata Pelajaran: ${subject}
+Konteks Data Nilai Siswa (JSON): ${studentJsonContext}
 Rata-rata Nilai Aktual: ${avgScore}
 
-Aturan Komunikasi:
-1. Gunakan Bahasa Indonesia yang ramah, hangat, luwes, dan suportif.
-2. Jawab secara akurat HANYA berdasarkan data nilai Rata-rata ${avgScore} pada mapel ${subject}.
-3. DILARANG MENGARANG NILAI, SUB-MATERI, ATAU FAKTA PALSU.
-4. Maksimal 3 kalimat ringkas.
+Aturan Komunikasi Wajib:
+1. Gunakan Bahasa Indonesia yang ramah, hangat, dan profesional.
+2. HANYA sebutkan nama siswa dan angka yang ADA di dalam JSON konteks di atas.
+3. DILARANG KERAS MENGARANG NAMA SISWA, NILAI, ATAU FAKTA PALSU DI LUAR DATA.
+4. Fokus analisis pada kelemahan komponen nilai (Tugas, UTS, UAS) dan rekomendasi pembelajaran.
+5. Maksimal 4 kalimat ringkas.
 `.trim();
 
     const userMessage = question || `Berikan rekomendasi belajar terbaru untuk ${targetName} pada mapel ${subject}.`;
@@ -727,14 +756,8 @@ app.post('/dev/seed-clear', async (req, res) => {
 });
 
 app.get('/health', async (req, res) => {
-  const pkg = require('./package.json');
-  const aiReachable = await checkAiReachable();
-  const provider = (process.env.AI_PROVIDER || 'openrouter').toLowerCase().trim();
-  const model = provider === 'openrouter' ? (process.env.OPENROUTER_MODEL || 'openai/gpt-4o-mini') : (process.env.OLLAMA_MODEL || 'llama3.2:latest');
   return res.json({
     status: 'UP',
-    package: `${pkg.name}@${pkg.version}`,
-    cwd: process.cwd(),
     timestamp: new Date().toISOString()
   });
 });

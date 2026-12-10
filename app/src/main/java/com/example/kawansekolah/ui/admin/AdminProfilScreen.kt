@@ -24,12 +24,13 @@ import com.example.kawansekolah.ui.theme.*
 import com.example.kawansekolah.utils.BiometricAuthManager
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
+import kotlinx.coroutines.delay
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AdminProfilScreen(
-    adminName: String = "Arif Setiawan",
-    adminEmail: String = "admin12@scolarsia.ac.id",
+    adminName: String = "",
+    adminEmail: String = "",
     onLogoutClick: () -> Unit = {},
     onUbahKataSandiClick: () -> Unit = {},
     onPrivasiNotifikasiClick: () -> Unit = {},
@@ -37,10 +38,19 @@ fun AdminProfilScreen(
 ) {
     val context = LocalContext.current
     var showLogoutDialog by remember { mutableStateOf(false) }
+    var pendingLogout by remember { mutableStateOf(false) }
 
-    val activeAuthEmail = remember { Firebase.auth.currentUser?.email ?: adminEmail }
-    val activeName = if (adminName.isNotBlank()) adminName else "Arif Setiawan"
-    val initials = if (activeName.isNotBlank()) activeName.split(" ").map { it.take(1) }.take(2).joinToString("") else "AS"
+    LaunchedEffect(pendingLogout) {
+        if (pendingLogout) {
+            delay(250)
+            pendingLogout = false
+            onLogoutClick()
+        }
+    }
+
+    val activeAuthEmail = remember(adminEmail) { Firebase.auth.currentUser?.email ?: adminEmail.ifBlank { "-" } }
+    val activeName = if (adminName.isNotBlank() && adminName != "Pengguna") adminName else "-"
+    val initials = if (activeName.isNotBlank() && activeName != "-") activeName.split(" ").map { it.take(1) }.take(2).joinToString("") else "ADM"
 
     Column(
         modifier = Modifier
@@ -225,7 +235,7 @@ fun AdminProfilScreen(
                 OutlinedButton(
                     onClick = {
                         showLogoutDialog = false
-                        onLogoutClick()
+                        pendingLogout = true
                     },
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(12.dp),

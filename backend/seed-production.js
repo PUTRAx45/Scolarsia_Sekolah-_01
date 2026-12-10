@@ -63,7 +63,7 @@ rl.question(`Ketik ulang nama Project ID ('${projectId}') untuk mengonfirmasi: `
 
     const teacherEmail = 'guru.utama@scolarsia.sch.id';
     const teacherPassword = 'ScolarsiaGuru2025!';
-    const teacherName = 'Drs. Budi Raharjo';
+    const teacherName = 'Rahmat Hidayat, S.Pd.';
 
     console.log(`\n🔄 Membuat akun Guru Utama di Firebase Auth (${teacherEmail})...`);
 

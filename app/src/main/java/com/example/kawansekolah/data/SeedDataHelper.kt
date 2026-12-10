@@ -21,7 +21,7 @@ object SeedDataHelper {
 
             val teacherUser = User(
                 uid = teacherUid,
-                name = "Drs. Budi Raharjo",
+                name = "Rahmat Hidayat, S.Pd.",
                 email = "guru@kawansekolah.sch.id",
                 role = "TEACHER",
                 teacherId = teacherUid
@@ -51,7 +51,7 @@ object SeedDataHelper {
 
             val teacherProfile = TeacherProfile(
                 teacherId = teacherUid,
-                fullName = "Drs. Budi Raharjo",
+                fullName = "Rahmat Hidayat, S.Pd.",
                 schoolName = "SMP Negeri 1 Jakarta",
                 schoolLevel = "SMP",
                 classesTaught = listOf("9-A", "9-B"),

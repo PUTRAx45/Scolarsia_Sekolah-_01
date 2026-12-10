@@ -4,15 +4,25 @@ import android.content.Context
 import android.util.Log
 import com.example.kawansekolah.BuildConfig
 import com.example.kawansekolah.FirebaseEmulatorHelper
+import com.example.kawansekolah.domain.HostCandidate
+import com.example.kawansekolah.domain.HostCandidates
+import com.example.kawansekolah.domain.discoverHosts
+import com.example.kawansekolah.domain.resolveHost
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 object DevHost {
 
     private const val PREF_NAME = "scolarsia_dev_host_prefs"
     private const val KEY_DYNAMIC_HOST = "dynamic_server_host"
+    private const val KEY_LAST_GOOD_HOST = "last_good_host"
     private const val KEY_BUILD_HOST_MARKER = "last_build_host_marker"
 
     @Volatile
     private var cachedDynamicHost: String? = null
+
+    @Volatile
+    private var activeResolvedHost: String? = null
 
     fun syncBuildHostMarker(context: Context?) {
         if (context == null) return
@@ -22,12 +32,14 @@ object DevHost {
 
         if (currentBuildHost.isNotBlank()) {
             if (lastBuildHost != null && lastBuildHost != currentBuildHost) {
-                Log.i("ScolarsiaNet", "🔄 IP Build Berubah: '$lastBuildHost' -> '$currentBuildHost'. Menghapus IP lama dari dialog.")
+                Log.i("ScolarsiaNet", "IP Build Berubah: '$lastBuildHost' -> '$currentBuildHost'.")
                 prefs.edit()
                     .remove(KEY_DYNAMIC_HOST)
+                    .remove(KEY_LAST_GOOD_HOST)
                     .putString(KEY_BUILD_HOST_MARKER, currentBuildHost)
                     .commit()
                 cachedDynamicHost = ""
+                activeResolvedHost = null
             } else if (lastBuildHost == null) {
                 prefs.edit().putString(KEY_BUILD_HOST_MARKER, currentBuildHost).commit()
             }
@@ -43,11 +55,25 @@ object DevHost {
         return host
     }
 
+    fun getLastGoodHost(context: Context?): String {
+        if (context == null) return ""
+        val prefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+        return prefs.getString(KEY_LAST_GOOD_HOST, "") ?: ""
+    }
+
+    fun saveLastGoodHost(context: Context, host: String) {
+        val clean = host.trim().removePrefix("http://").removePrefix("https://").substringBefore(":")
+        val prefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+        prefs.edit().putString(KEY_LAST_GOOD_HOST, clean).commit()
+        activeResolvedHost = clean
+    }
+
     fun saveDynamicHost(context: Context, host: String) {
         val cleanHost = host.trim().removePrefix("http://").removePrefix("https://").substringBefore(":")
         val prefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
-        prefs.edit().putString(KEY_DYNAMIC_HOST, cleanHost).commit() // Synchronous commit
+        prefs.edit().putString(KEY_DYNAMIC_HOST, cleanHost).commit()
         cachedDynamicHost = cleanHost
+        saveLastGoodHost(context, cleanHost)
     }
 
     fun isAdbMode(): Boolean {
@@ -62,21 +88,53 @@ object DevHost {
         return BuildConfig.BASE_URL.contains("GANTI-DENGAN-URL-BACKEND")
     }
 
-    /**
-     * Resolves host IP address and identifies its source:
-     * Priority 1: BuildConfig DEV_SERVER_HOST / DEV_HOST (Auto-detected from build.gradle.kts)
-     * Priority 2: SharedPreferences (saved host via dialog, if build config is empty)
-     * Priority 3: ADB Mode (127.0.0.1)
-     * Priority 4: Default (10.0.2.2 for emulator, "" for physical device)
-     */
+    suspend fun autoResolveHost(context: Context): HostCandidate? = withContext(Dispatchers.IO) {
+        if (!BuildConfig.DEBUG || !BuildConfig.USE_EMULATOR) return@withContext null
+
+        syncBuildHostMarker(context)
+        val isEmulator = !isPhysicalDevice()
+        val lastGood = getLastGoodHost(context)
+        val saved = getSavedDynamicHost(context)
+        val buildConfigHost = try { BuildConfig.DEV_SERVER_HOST.trim().ifBlank { BuildConfig.DEV_HOST.trim() } } catch (_: Throwable) { "" }
+
+        val initialCandidates = HostCandidates.build(isEmulator, lastGood, saved, buildConfigHost, emptyList())
+        var winner = resolveHost(initialCandidates)
+
+        if (winner == null) {
+            val discovered = discoverHosts(1200)
+            if (discovered.isNotEmpty()) {
+                val discoveryCandidates = HostCandidates.build(isEmulator, lastGood, saved, buildConfigHost, discovered)
+                winner = resolveHost(discoveryCandidates)
+            }
+        }
+
+        if (winner != null) {
+            saveLastGoodHost(context, winner.host)
+        }
+        winner
+    }
+
     fun getHostWithSource(context: Context? = null): Pair<String, String> {
         if (!BuildConfig.USE_EMULATOR) {
             return Pair("", "Production Online")
         }
 
+        if (!activeResolvedHost.isNullOrBlank()) {
+            return Pair(activeResolvedHost!!, "Resolver Otomatis")
+        }
+
         syncBuildHostMarker(context)
 
-        // Priority 1: BuildConfig DEV_SERVER_HOST / DEV_HOST (Selalu gunakan IP dari codingan jika ada)
+        val lastGood = getLastGoodHost(context)
+        if (lastGood.isNotBlank()) {
+            return Pair(lastGood, "Terakhir Berhasil")
+        }
+
+        val dynamicHost = getSavedDynamicHost(context)
+        if (dynamicHost.isNotBlank()) {
+            return Pair(dynamicHost, "SharedPreferences (Dialog)")
+        }
+
         val buildConfigHost = try {
             val h = BuildConfig.DEV_SERVER_HOST.trim()
             if (h.isNotBlank()) h else BuildConfig.DEV_HOST.trim()
@@ -88,20 +146,12 @@ object DevHost {
             return Pair(buildConfigHost, "BuildConfig / Wi-Fi IP Otomatis")
         }
 
-        // Priority 2: SharedPreferences (Dialog Override)
-        val dynamicHost = getSavedDynamicHost(context)
-        if (dynamicHost.isNotBlank()) {
-            return Pair(dynamicHost, "DataStore / SharedPreferences (Dialog)")
-        }
-
-        // Priority 3: ADB Mode
         if (isAdbMode()) {
             return Pair("127.0.0.1", "ADB Mode")
         }
 
-        // Priority 4: Default for Emulator vs Physical Device
         if (isPhysicalDevice()) {
-            return Pair("", "Kosong (HP Fisik Belum Dikonfigurasi)")
+            return Pair("127.0.0.1", "USB / ADB Default")
         }
 
         return Pair("10.0.2.2", "Android Emulator Default (10.0.2.2)")

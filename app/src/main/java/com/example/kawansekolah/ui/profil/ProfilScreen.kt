@@ -30,13 +30,14 @@ import com.example.kawansekolah.data.repository.AuthRepository
 import com.example.kawansekolah.utils.BiometricAuthManager
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
+import kotlinx.coroutines.delay
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ProfilScreen(
     userName: String,
     userRole: String = "SISWA",
-    userEmail: String = "user@scolarsia.sch.id",
+    userEmail: String = "",
     isViewAsMode: Boolean = false,
     viewAsRoleName: String = "",
     onBackToAdminClick: () -> Unit = {},
@@ -47,6 +48,7 @@ fun ProfilScreen(
 ) {
     val context = LocalContext.current
     var showLogoutDialog by remember { mutableStateOf(false) }
+    var pendingLogout by remember { mutableStateOf(false) }
 
     var userSession by remember { mutableStateOf<User?>(null) }
     var teacherProfile by remember { mutableStateOf<TeacherProfile?>(null) }
@@ -59,44 +61,53 @@ fun ProfilScreen(
         }
     }
 
-    val activeName = if (userName.isNotBlank() && userName != "Pengguna") userName else (userSession?.name?.ifBlank { "Budi Santoso, S.Pd." } ?: "Budi Santoso, S.Pd.")
-    val activeEmail = if (userEmail.isNotBlank() && userEmail != "user@scolarsia.sch.id") userEmail else (userSession?.email?.ifBlank { "guru12@scolarsia.ac.id" } ?: "guru12@scolarsia.ac.id")
+    LaunchedEffect(pendingLogout) {
+        if (pendingLogout) {
+            delay(250)
+            pendingLogout = false
+            onLogoutClick()
+        }
+    }
+
+    val activeName = if (userName.isNotBlank() && userName != "Pengguna") userName else (userSession?.name?.ifBlank { "-" } ?: "-")
+    val activeEmail = if (userEmail.isNotBlank()) userEmail else (userSession?.email?.ifBlank { "-" } ?: "-")
 
     val initials = remember(activeName) {
-        val parts = activeName.trim().split(" ")
-        if (parts.size >= 2) "${parts[0].take(1)}${parts[1].take(1)}".uppercase() else parts[0].take(2).uppercase()
+        if (activeName.isBlank() || activeName == "-") {
+            "-"
+        } else {
+            val parts = activeName.trim().split(" ")
+            if (parts.size >= 2) "${parts[0].take(1)}${parts[1].take(1)}".uppercase() else parts[0].take(2).uppercase()
+        }
     }
 
     val roleLabel = when (userRole.uppercase()) {
-        "GURU", "TEACHER", "GURU_MAPEL" -> "Guru Bahasa Indonesia & Matematika"
-        "WALI_KELAS", "HOMEROOM_TEACHER" -> "Guru Bahasa Indonesia & Matematika"
+        "GURU", "TEACHER", "GURU_MAPEL" -> "Guru Mata Pelajaran"
+        "WALI_KELAS", "HOMEROOM_TEACHER" -> "Wali Kelas"
         "ORANG_TUA", "PARENT" -> "Orang Tua / Wali Siswa"
         "ADMIN" -> "Administrator Sekolah"
         else -> "Siswa"
     }
 
     val levelAndClass = remember(teacherProfile, userSession) {
-        val lvl = teacherProfile?.schoolLevel?.ifBlank { userSession?.schoolLevel }
-            ?: userSession?.schoolLevel?.ifBlank { "SMP" } ?: "SMP"
+        val lvl = teacherProfile?.schoolLevel?.ifBlank { userSession?.schoolLevel }.orEmpty()
         val classes = teacherProfile?.classesTaught?.filter { it != "-" && it.isNotBlank() } ?: emptyList()
-        val clsStr = if (classes.isNotEmpty()) classes.joinToString(", ") else userSession?.className?.ifBlank { "9-A" } ?: "9-A"
+        val clsStr = if (classes.isNotEmpty()) classes.joinToString(", ") else userSession?.className.orEmpty()
 
         when {
             lvl.isNotBlank() && clsStr.isNotBlank() -> "$lvl • Kelas $clsStr"
             lvl.isNotBlank() -> lvl
             clsStr.isNotBlank() -> "Kelas $clsStr"
-            else -> "SMP • Kelas 9-A"
+            else -> "-"
         }
     }
 
     val subjectsDisplay = remember(teacherProfile, userRole) {
         val classes = teacherProfile?.classesTaught?.filter { it != "-" && it.isNotBlank() } ?: emptyList()
-        if (userRole.uppercase().contains("GURU") || userRole.uppercase().contains("TEACHER") || userRole.uppercase().contains("WALI")) {
-            "Bahasa Indonesia & Matematika"
-        } else if (classes.isNotEmpty()) {
+        if (classes.isNotEmpty()) {
             classes.joinToString(", ")
         } else {
-            "Bahasa Indonesia & Matematika"
+            "-"
         }
     }
 
@@ -392,7 +403,7 @@ fun ProfilScreen(
                 OutlinedButton(
                     onClick = {
                         showLogoutDialog = false
-                        onLogoutClick()
+                        pendingLogout = true
                     },
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(12.dp),

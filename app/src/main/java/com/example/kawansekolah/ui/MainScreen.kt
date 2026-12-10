@@ -58,6 +58,12 @@ fun MainScreen(
     val allowedRoles = sessionManager.getAllowedRoles()
     val isSuperAdmin = sessionManager.isSuperAdmin()
 
+    LaunchedEffect(Unit) {
+        if (Firebase.auth.currentUser == null) {
+            onLogout()
+        }
+    }
+
     val isBerandaRoute = currentRoute == "beranda" || currentRoute == "admin_beranda"
     BackHandler(enabled = isBerandaRoute) {
         if (sessionManager.getLoginRole() == UserRole.ADMIN && userRole != UserRole.ADMIN) {
@@ -174,7 +180,7 @@ fun MainScreen(
         UserRole.ADMIN -> "ADMIN"
     }
 
-    val activeUserId = Firebase.auth.currentUser?.uid ?: "user_active"
+    val activeUserId = Firebase.auth.currentUser?.uid.orEmpty()
 
     val handleBackToAdmin = {
         sessionManager.clearViewAsRole()
@@ -252,29 +258,20 @@ fun MainScreen(
                 val isViewAsMode = sessionManager.getLoginRole() == UserRole.ADMIN && userRole != UserRole.ADMIN
                 val viewAsRoleName = userRole.label
 
-                when (userRole) {
-                    UserRole.ADMIN -> AdminBerandaScreen(
-                        userName = userName,
-                        unreadCount = unreadCount,
-                        onNotificationClick = handleNotificationClick,
-                        onNavigateToPengguna = { navController.navigate("admin_pengguna") },
-                        onNavigateToAkademik = { navController.navigate("admin_pengguna") }
-                    )
-                    else -> BerandaScreen(
-                        navController = navController,
-                        userName = userName,
-                        userRole = userRole,
-                        subjects = subjects,
-                        tasks = tasks,
-                        unreadCount = unreadCount,
-                        isViewAsMode = isViewAsMode,
-                        viewAsRoleName = viewAsRoleName,
-                        onBackToAdminClick = handleBackToAdmin,
-                        onNotificationClick = handleNotificationClick,
-                        onToggleTask = toggleTask,
-                        onSelectSubject = { selectedSubjectForDetail = it }
-                    )
-                }
+                BerandaScreen(
+                    navController = navController,
+                    userName = userName,
+                    userRole = userRole,
+                    subjects = subjects,
+                    tasks = tasks,
+                    unreadCount = unreadCount,
+                    isViewAsMode = isViewAsMode,
+                    viewAsRoleName = viewAsRoleName,
+                    onBackToAdminClick = handleBackToAdmin,
+                    onNotificationClick = handleNotificationClick,
+                    onToggleTask = toggleTask,
+                    onSelectSubject = { selectedSubjectForDetail = it }
+                )
             }
 
             composable("pelajaran") {
@@ -314,7 +311,7 @@ fun MainScreen(
                 ProfilScreen(
                     userName = userName,
                     userRole = userRole.name,
-                    userEmail = Firebase.auth.currentUser?.email ?: "user@scolarsia.sch.id",
+                    userEmail = Firebase.auth.currentUser?.email.orEmpty(),
                     isViewAsMode = sessionManager.getLoginRole() == UserRole.ADMIN && userRole != UserRole.ADMIN,
                     viewAsRoleName = userRole.label,
                     onBackToAdminClick = handleBackToAdmin,
@@ -376,7 +373,7 @@ fun MainScreen(
             composable("admin_profil") {
                 com.example.kawansekolah.ui.admin.AdminProfilScreen(
                     adminName = userName,
-                    adminEmail = Firebase.auth.currentUser?.email ?: "admin12@scolarsia.ac.id",
+                    adminEmail = Firebase.auth.currentUser?.email.orEmpty(),
                     onLogoutClick = onLogout,
                     onUbahKataSandiClick = { navController.navigate("ubah_kata_sandi") },
                     onPrivasiNotifikasiClick = { navController.navigate("privasi_notifikasi") },

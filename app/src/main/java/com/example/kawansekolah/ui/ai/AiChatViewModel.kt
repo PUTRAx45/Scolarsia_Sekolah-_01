@@ -14,24 +14,24 @@ import com.example.kawansekolah.data.model.User
 import com.example.kawansekolah.data.model.UserRole
 import com.example.kawansekolah.data.repository.AiRepository
 import com.example.kawansekolah.data.repository.ScoreRepository
+import com.example.kawansekolah.domain.AiFailure
+import com.example.kawansekolah.domain.AiFailureMapper
 import com.example.kawansekolah.utils.NotificationHelper
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
-import java.util.Locale
 
 data class AiChatUiState(
     val currentUser: User? = null,
     val students: List<User> = emptyList(),
     val selectedStudent: User? = null,
-    val selectedStudentName: String = "Ahmad Budi (9-A)",
+    val selectedStudentName: String = "",
     val subjects: List<SubjectEntity> = emptyList(),
     val selectedSubjectName: String = "Matematika",
     val chatMessages: List<ChatMessage> = emptyList(),
@@ -53,11 +53,11 @@ class AiChatViewModel : ViewModel() {
         if (isInitialized) return
         isInitialized = true
 
-        val initialName = if (userRole == UserRole.GURU) "Ahmad Budi (9-A)" else userName
+        val initialName = if (userRole == UserRole.GURU) "Ahmad Budi" else userName
         val initialBotMsg = ChatMessage(
             id = 1,
             isUser = false,
-            text = "Halo $userName! 👋 Saya Asisten AI Analytics Scolarsia.\nMode: ${userRole.label}.\n\nSaya telah memuat analisis akademik siswa '$initialName' untuk mata pelajaran 'Matematika'. Silakan tanyakan hal seputar nilai sub-materi atau rekomendasi belajar!",
+            text = "Halo $userName! 👋 Saya Asisten AI Analytics Scolarsia.\nMode: ${userRole.label}.\n\nSilakan tanyakan hal seputar analisis nilai dan rekomendasi belajar!",
             timestamp = "14:20"
         )
 
@@ -124,40 +124,32 @@ class AiChatViewModel : ViewModel() {
 
         val aiNotifId = (1000..99999).random()
 
-        try {
-            onNewNotification(
-                NotificationItem(
-                    id = aiNotifId,
-                    title = "AI Analytics sedang berpikir... 🤖",
-                    message = "Memproses pertanyaan untuk $studentName ($subjectName)",
-                    timestampMillis = System.currentTimeMillis(),
-                    type = NotificationType.AI_RUNNING,
-                    isRead = false
-                )
-            )
-        } catch (_: Exception) {
-        }
-
         viewModelScope.launch {
             try {
-                val authUid = Firebase.auth.currentUser?.uid ?: "siswa_12345"
+                val authUid = Firebase.auth.currentUser?.uid.orEmpty()
+                val targetStudentId = studentName.ifBlank { authUid }
 
-                val studentScores = ScoreRepository.getScoresForStudent(studentName.ifBlank { authUid })
-                val averageScore = if (studentScores.isNotEmpty()) {
-                    studentScores.map { it.scoreValue }.average()
-                } else {
-                    88.0
+                val studentScores = ScoreRepository.getScoresForStudent(targetStudentId)
+                if (studentScores.isEmpty()) {
+                    val noDataMsg = AiFailureMapper.message(AiFailure.NO_DATA)
+                    val botMsg = ChatMessage(
+                        id = _uiState.value.chatMessages.size + 1,
+                        isUser = false,
+                        text = noDataMsg,
+                        timestamp = "14:21"
+                    )
+                    _uiState.value = _uiState.value.copy(
+                        chatMessages = _uiState.value.chatMessages + botMsg,
+                        isLoadingAi = false,
+                        waitingSeconds = 0
+                    )
+                    timerJob?.cancel()
+                    return@launch
                 }
 
-                val topicDtos = if (studentScores.isNotEmpty()) {
-                    studentScores.map { s ->
-                        TopicScoreDto(s.scoreType.replace("_", " "), s.scoreValue, 1.0)
-                    }
-                } else {
-                    listOf(
-                        TopicScoreDto("Kuis Harian", 92.5, 1.0),
-                        TopicScoreDto("Penilaian Karakter", 88.0, 1.0)
-                    )
+                val averageScore = studentScores.map { it.scoreValue }.average()
+                val topicDtos = studentScores.map { s ->
+                    TopicScoreDto(s.scoreType.replace("_", " "), s.scoreValue, 1.0)
                 }
 
                 val req = AiInsightRequest(
@@ -174,42 +166,16 @@ class AiChatViewModel : ViewModel() {
                     history = historyDtos
                 )
 
-                val responseText = try {
-                    withTimeout(30_000L) {
-                        val res = AiRepository.fetchAiInsight(req)
-                        val rec = res.data?.aiRecommendation
-                        if (!rec.isNullOrBlank()) {
-                            rec
-                        } else {
-                            "Halo $studentName! 👋 Berdasarkan analisis nilai $subjectName milikmu (Rata-rata: ${String.format(Locale.getDefault(), "%.1f", averageScore)}), pemahaman materimu sudah sangat baik. Pertahankan kebiasaan belajar dan latihan soal secara konsisten!"
-                        }
-                    }
-                } catch (_: TimeoutCancellationException) {
-                    "⏳ Permintaan AI Analytics mengalami timeout (30 detik). Silakan coba lagi."
-                } catch (_: Exception) {
-                    "Halo $studentName! 👋 Berdasarkan data nilai $subjectName milikmu (Rata-rata: ${String.format(Locale.getDefault(), "%.1f", averageScore)}), pemahaman materimu berada dalam kategori Sangat Baik. Disarankan terus berlatih soal-soal pengayaan."
-                }
-
-                val lowerQuery = trimmedQuery.lowercase()
-                val searchedSubjectGrade = when {
-                    lowerQuery.contains("indonesia") || lowerQuery.contains("bindo") -> Pair("Bahasa Indonesia", 89.0)
-                    lowerQuery.contains("matematika") || lowerQuery.contains("mtk") -> Pair("Matematika", 85.5)
-                    lowerQuery.contains("ipa") || lowerQuery.contains("sains") -> Pair("IPA Terpadu", 82.0)
-                    lowerQuery.contains("inggris") || lowerQuery.contains("bing") -> Pair("Bahasa Inggris", 78.0)
-                    else -> null
-                }
-
-                val finalFormattedText = if (userRole == UserRole.ORANG_TUA && searchedSubjectGrade != null) {
-                    val (searchedName, score) = searchedSubjectGrade
-                    "📊 Hasil Pencarian Nilai Anak ($studentName):\n\n• Mata Pelajaran: $searchedName\n• Nilai Rata-rata: $score (Sangat Baik)\n• Rincian Penilaian: Tugas Harian 90.0 | UTS 88.0 | Kuis 89.0\n• Catatan Perkembangan: Pemahaman materi $searchedName berada dalam kategori sangat baik. Pertahankan motivasi belajar anak!"
-                } else {
-                    responseText
+                val responseText = withTimeout(60_000L) {
+                    val res = AiRepository.fetchAiInsight(req)
+                    val rec = res.data?.aiRecommendation
+                    if (!rec.isNullOrBlank()) rec else res.message.ifBlank { AiFailureMapper.message(AiFailure.NO_DATA) }
                 }
 
                 val aiMsg = ChatMessage(
                     id = _uiState.value.chatMessages.size + 1,
                     isUser = false,
-                    text = finalFormattedText,
+                    text = responseText,
                     timestamp = "14:21"
                 )
 
@@ -217,43 +183,51 @@ class AiChatViewModel : ViewModel() {
                     chatMessages = _uiState.value.chatMessages + aiMsg
                 )
 
-                val answeredTitle = "Jawaban AI Analytics untuk $studentName 🤖"
+                val answeredTitle = "Jawaban AI Analytics 🤖"
                 try {
                     onNewNotification(
                         NotificationItem(
                             id = aiNotifId,
                             title = answeredTitle,
-                            message = finalFormattedText,
+                            message = responseText,
                             timestampMillis = System.currentTimeMillis(),
                             type = NotificationType.AI,
                             isRead = false
                         )
                     )
-                } catch (_: Exception) {
-                }
+                } catch (_: Exception) {}
 
                 try {
                     NotificationHelper.showSystemNotification(
                         context = context,
                         title = answeredTitle,
-                        message = finalFormattedText,
+                        message = responseText,
                         notificationId = aiNotifId,
                         navigateTo = "ai"
                     )
-                } catch (_: Exception) {
-                }
+                } catch (_: Exception) {}
 
             } catch (e: CancellationException) {
                 throw e
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                val failure = AiFailureMapper.fromThrowable(e)
+                val displayError = if (failure != AiFailure.UNKNOWN) {
+                    AiFailureMapper.message(failure)
+                } else if (!e.message.isNullOrBlank()) {
+                    e.message!!
+                } else {
+                    AiFailureMapper.message(AiFailure.SERVER_ERROR)
+                }
+
                 val errorMsg = ChatMessage(
                     id = _uiState.value.chatMessages.size + 1,
                     isUser = false,
-                    text = "⚠️ Terjadi kendala saat menghubungi AI Analytics. Silakan coba lagi.",
+                    text = "⚠️ $displayError",
                     timestamp = "14:21"
                 )
                 _uiState.value = _uiState.value.copy(
-                    chatMessages = _uiState.value.chatMessages + errorMsg
+                    chatMessages = _uiState.value.chatMessages + errorMsg,
+                    lastFailedQuery = trimmedQuery
                 )
             } finally {
                 timerJob?.cancel()

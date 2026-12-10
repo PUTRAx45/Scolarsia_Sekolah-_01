@@ -63,4 +63,17 @@ class RouteGuardTest {
             )
         }
     }
+
+    @Test
+    fun `6 admin12 allows admin routes without isSuperAdmin`() {
+        val loginRole = UserRole.ADMIN
+        val allowedRoles = listOf(UserRole.ADMIN)
+
+        assertTrue(RouteGuard.isRouteAllowedForAccount(loginRole, UserRole.ADMIN, allowedRoles, false, "admin_beranda"))
+        assertTrue(RouteGuard.isRouteAllowedForAccount(loginRole, UserRole.ADMIN, allowedRoles, false, "admin_pengguna"))
+        assertTrue(RouteGuard.isRouteAllowedForAccount(loginRole, UserRole.ADMIN, allowedRoles, false, "admin_profil"))
+
+        assertFalse(RouteGuard.isRouteAllowedForAccount(UserRole.SISWA, UserRole.SISWA, listOf(UserRole.SISWA), false, "admin_beranda"))
+        assertFalse(RouteGuard.isRouteAllowedForAccount(UserRole.ORANG_TUA, UserRole.ORANG_TUA, listOf(UserRole.ORANG_TUA), false, "admin_beranda"))
+    }
 }

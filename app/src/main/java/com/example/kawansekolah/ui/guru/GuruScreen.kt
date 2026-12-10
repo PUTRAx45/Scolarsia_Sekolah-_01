@@ -3,15 +3,18 @@ package com.example.kawansekolah.ui.guru
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.PersonAdd
+import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -21,15 +24,14 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.google.firebase.Firebase
-import com.google.firebase.auth.auth
 import com.example.kawansekolah.data.model.GradeItem
-import com.example.kawansekolah.data.model.SubjectEntity
-import com.example.kawansekolah.data.model.TopicEntity
-import com.example.kawansekolah.data.model.User
+import com.example.kawansekolah.data.repository.ScoreRepository
+import com.example.kawansekolah.ui.components.EmptyStateView
 import com.example.kawansekolah.ui.components.TopBarArea
 import com.example.kawansekolah.ui.login.AuthViewModel
 import com.example.kawansekolah.ui.nilai.AcademicViewModel
+import com.google.firebase.Firebase
+import com.google.firebase.auth.auth
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -43,28 +45,22 @@ fun GuruScreen(
     val context = LocalContext.current
     val authViewModel: AuthViewModel = viewModel()
     val academicViewModel: AcademicViewModel = viewModel()
+    val scoresState by ScoreRepository.scoresState.collectAsState()
 
     var selectedTab by remember { mutableIntStateOf(0) }
 
-    // Account Creation Form States
     var createAccountType by remember { mutableStateOf("STUDENT") }
     var studentName by remember { mutableStateOf("") }
     var studentNis by remember { mutableStateOf("") }
     var studentPass by remember { mutableStateOf("123456") }
     var isStudentPassVisible by remember { mutableStateOf(false) }
-    var studentClass by remember { mutableStateOf("9-A") }
+    var studentClass by remember { mutableStateOf("X-A") }
 
     var parentName by remember { mutableStateOf("") }
     var parentEmail by remember { mutableStateOf("") }
     var parentPass by remember { mutableStateOf("123456") }
     var isParentPassVisible by remember { mutableStateOf(false) }
 
-    // Grade Upload States
-    var scoreAritmatika by remember { mutableStateOf("90") }
-    var scoreGeometri by remember { mutableStateOf("90") }
-    var scorePitagoras by remember { mutableStateOf("70") }
-
-    // Subject/Topic States
     var newSubjectName by remember { mutableStateOf("") }
     var newTopicName by remember { mutableStateOf("") }
     var newTopicWeight by remember { mutableStateOf("1.5") }
@@ -82,7 +78,6 @@ fun GuruScreen(
             onNotificationClick = onNotificationClick
         )
 
-        // Teacher Action Tabs
         TabRow(selectedTabIndex = selectedTab, modifier = Modifier.fillMaxWidth()) {
             Tab(selected = selectedTab == 0, onClick = { selectedTab = 0; statusMessage = "" }, text = { Text("Upload Nilai", fontSize = 11.sp, fontWeight = FontWeight.Bold) })
             Tab(selected = selectedTab == 1, onClick = { selectedTab = 1; statusMessage = "" }, text = { Text("Mapel & Bobot", fontSize = 11.sp, fontWeight = FontWeight.Bold) })
@@ -94,91 +89,72 @@ fun GuruScreen(
             contentPadding = PaddingValues(16.dp)
         ) {
             if (selectedTab == 0) {
-                // TAB 0: UPLOAD NILAI
-                item {
-                    Text("Input Nilai Sub-Materi Berbobot", fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                    Text("Pilih siswa dan masukkan nilai 0-100 per sub-materi. AI akan menghitung nilai akhir berbobot secara otomatis.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(16.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
-                    ) {
-                        Column(modifier = Modifier.padding(16.dp)) {
-                            Text("Siswa: Ahmad Budi (Kelas 9-A, NIS: 12345)", fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                            Text("Mapel: Matematika (SMP Kelas 9)", fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
-                            Spacer(modifier = Modifier.height(12.dp))
-
-                            OutlinedTextField(
-                                value = scoreAritmatika,
-                                onValueChange = { scoreAritmatika = it },
-                                label = { Text("Aritmatika (Bobot 1.0)") },
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                            Spacer(modifier = Modifier.height(8.dp))
-
-                            OutlinedTextField(
-                                value = scoreGeometri,
-                                onValueChange = { scoreGeometri = it },
-                                label = { Text("Geometri (Bobot 2.0)") },
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                            Spacer(modifier = Modifier.height(8.dp))
-
-                            OutlinedTextField(
-                                value = scorePitagoras,
-                                onValueChange = { scorePitagoras = it },
-                                label = { Text("Pitagoras (Bobot 1.5)") },
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                modifier = Modifier.fillMaxWidth()
-                            )
-
-                            Spacer(modifier = Modifier.height(16.dp))
-
-                            Button(
-                                onClick = {
-                                    val sA = scoreAritmatika.toDoubleOrNull() ?: 90.0
-                                    val sG = scoreGeometri.toDoubleOrNull() ?: 90.0
-                                    val sP = scorePitagoras.toDoubleOrNull() ?: 70.0
-
-                                    val activeTeacherId = com.google.firebase.Firebase.auth.currentUser?.uid ?: "teacher_user"
-                                    val dummyStudent = User(
-                                        uid = "3dvXsUYZhjFbXasyrMXSDGwNq2zN",
-                                        name = "Ahmad Budi",
-                                        email = "12345@kawansekolah.local",
-                                        role = "STUDENT",
-                                        schoolLevel = "SMP",
-                                        grade = 9
-                                    )
-                                    val dummySubject = SubjectEntity(
-                                        id = "subj_matematika_9",
-                                        teacherId = activeTeacherId,
-                                        name = "Matematika",
-                                        schoolLevel = "SMP",
-                                        grade = 9
-                                    )
-                                    val topicList = listOf(
-                                        Pair(TopicEntity("top_aritmatika", activeTeacherId, "subj_matematika_9", "Aritmatika", 1.0), sA),
-                                        Pair(TopicEntity("top_geometri", activeTeacherId, "subj_matematika_9", "Geometri", 2.0), sG),
-                                        Pair(TopicEntity("top_pitagoras", activeTeacherId, "subj_matematika_9", "Pitagoras", 1.5), sP)
-                                    )
-
-                                    academicViewModel.uploadGradesAndGenerateInsight(dummyStudent, dummySubject, topicList)
-                                    statusMessage = "✅ Nilai berbobot berhasil disimpan ke Firestore & dikirim ke AI Analytics!"
-                                },
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(12.dp)
+                if (scoresState.isEmpty()) {
+                    item {
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(16.dp),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(24.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
                             ) {
-                                Text("Simpan Batch & Analisis AI", fontWeight = FontWeight.Bold)
+                                Text(
+                                    text = "📂 Belum Ada Daftar Siswa",
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 15.sp,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Spacer(modifier = Modifier.height(8.dp))
+                                Text(
+                                    text = "Belum ada daftar siswa. Unggah file CSV nilai terlebih dahulu.",
+                                    fontSize = 12.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Spacer(modifier = Modifier.height(16.dp))
+                            }
+                        }
+                    }
+                } else {
+                    item {
+                        Text("Daftar Siswa dan Nilai Terunggah", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                        Spacer(modifier = Modifier.height(12.dp))
+                    }
+
+                    val sorted = scoresState.sortedBy { if (it.rowIndex > 0) it.rowIndex else 9999 }
+                    items(sorted) { score ->
+                        val displayScore = if (score.nilaiAkhir > 0) score.nilaiAkhir else score.scoreValue
+                        val typeLabel = if (score.scoreType == "REKAP_NILAI") "Rekap Nilai" else score.scoreType
+
+                        Card(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 4.dp),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(14.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column {
+                                    Text(score.studentName, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                                    Text("NIS: ${score.studentId} • $typeLabel", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                Text(
+                                    text = "$displayScore",
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 16.sp,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
                             }
                         }
                     }
                 }
             } else if (selectedTab == 1) {
-                // TAB 1: KELOLA MAPEL & SUB-MATERI
                 item {
                     Text("Kelola Mata Pelajaran & Sub-Materi", fontSize = 18.sp, fontWeight = FontWeight.Bold)
                     Spacer(modifier = Modifier.height(12.dp))
@@ -196,8 +172,8 @@ fun GuruScreen(
                             Button(
                                 onClick = {
                                     if (newSubjectName.isNotBlank()) {
-                                        val activeTeacherId = com.google.firebase.Firebase.auth.currentUser?.uid ?: "teacher_user"
-                                        academicViewModel.addSubject(newSubjectName.trim(), "SMP", 9, activeTeacherId)
+                                        val activeTeacherId = Firebase.auth.currentUser?.uid ?: "guru_01"
+                                        academicViewModel.addSubject(newSubjectName.trim(), "SMA", 10, activeTeacherId)
                                         statusMessage = "✅ Mapel '$newSubjectName' berhasil ditambahkan!"
                                         newSubjectName = ""
                                     }
@@ -235,7 +211,7 @@ fun GuruScreen(
                                 onClick = {
                                     if (newTopicName.isNotBlank()) {
                                         val weight = newTopicWeight.toDoubleOrNull() ?: 1.0
-                                        academicViewModel.addTopic("subj_matematika_9", newTopicName.trim(), weight)
+                                        academicViewModel.addTopic("subj_matematika_10", newTopicName.trim(), weight)
                                         statusMessage = "✅ Sub-materi '$newTopicName' (Bobot $weight) berhasil disimpan!"
                                         newTopicName = ""
                                     }
@@ -250,7 +226,6 @@ fun GuruScreen(
                     }
                 }
             } else {
-                // TAB 2: BUAT AKUN SISWA / ORANG TUA
                 item {
                     Text("Pendaftaran Akun Siswa & Orang Tua", fontSize = 18.sp, fontWeight = FontWeight.Bold)
                     Text("Dibuat menggunakan Secondary FirebaseApp agar sesi login Guru tidak terputus.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -281,7 +256,7 @@ fun GuruScreen(
                             Column(modifier = Modifier.padding(16.dp)) {
                                 OutlinedTextField(value = studentName, onValueChange = { studentName = it }, label = { Text("Nama Lengkap Siswa") }, modifier = Modifier.fillMaxWidth())
                                 Spacer(modifier = Modifier.height(8.dp))
-                                OutlinedTextField(value = studentNis, onValueChange = { studentNis = it }, label = { Text("Nomor NIS Siswa (misal: 12345)") }, modifier = Modifier.fillMaxWidth())
+                                OutlinedTextField(value = studentNis, onValueChange = { studentNis = it }, label = { Text("Nomor NIS Siswa (misal: 2026001)") }, modifier = Modifier.fillMaxWidth())
                                 Spacer(modifier = Modifier.height(8.dp))
                                 OutlinedTextField(
                                     value = studentPass,
@@ -299,7 +274,7 @@ fun GuruScreen(
                                     modifier = Modifier.fillMaxWidth()
                                 )
                                 Spacer(modifier = Modifier.height(8.dp))
-                                OutlinedTextField(value = studentClass, onValueChange = { studentClass = it }, label = { Text("Kelas (misal: 9-A)") }, modifier = Modifier.fillMaxWidth())
+                                OutlinedTextField(value = studentClass, onValueChange = { studentClass = it }, label = { Text("Kelas (misal: X-A)") }, modifier = Modifier.fillMaxWidth())
                                 Spacer(modifier = Modifier.height(12.dp))
 
                                 Button(
@@ -310,8 +285,8 @@ fun GuruScreen(
                                                 name = studentName,
                                                 nis = studentNis,
                                                 pass = studentPass,
-                                                schoolLevel = "SMP",
-                                                grade = 9,
+                                                schoolLevel = "SMA",
+                                                grade = 10,
                                                 className = studentClass,
                                                 onSuccess = {
                                                     statusMessage = "✅ Akun Siswa '${it.name}' berhasil dibuat dengan NIS ${studentNis}!"
@@ -366,7 +341,7 @@ fun GuruScreen(
                                                 name = parentName,
                                                 email = parentEmail,
                                                 pass = parentPass,
-                                                linkedStudentIds = listOf("siswa_12345", "3dvXsUYZhjFbXasyrMXSDGwNq2zN"),
+                                                linkedStudentIds = listOf("siswa_01"),
                                                 onSuccess = {
                                                     statusMessage = "✅ Akun Orang Tua '${it.name}' berhasil dibuat & ditautkan ke Siswa!"
                                                     parentName = ""

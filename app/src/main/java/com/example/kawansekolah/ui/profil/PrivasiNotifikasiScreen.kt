@@ -92,12 +92,6 @@ fun PrivasiNotifikasiScreen(
                             modifier = Modifier.weight(1f)
                         )
 
-                        FilterChip(
-                            selected = currentThemeMode == ThemeMode.SYSTEM,
-                            onClick = { onThemeModeChange(ThemeMode.SYSTEM) },
-                            label = { Text("Sistem ⚙️") },
-                            modifier = Modifier.weight(1f)
-                        )
                     }
                 }
             }

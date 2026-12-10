@@ -20,8 +20,6 @@ object ScoreRepository {
 
     private val firestore by lazy { Firebase.firestore }
 
-    var isDemoMode: Boolean = true
-
     private val localScores = mutableListOf<Score>()
     private val localPenugasan = mutableListOf<Penugasan>()
 
@@ -41,8 +39,8 @@ object ScoreRepository {
     fun normalizeClassId(classId: String): String {
         val clean = classId.trim().uppercase()
         return when {
-            clean.contains("X-A") || clean.contains("XA") || clean.contains("CLS_XA") || clean.contains("9-A") || clean.contains("9A") || clean.contains("CLS_9A") -> "cls_xa"
-            clean.contains("X-B") || clean.contains("XB") || clean.contains("CLS_XB") -> "cls_xb"
+            clean.contains("X-A") || clean.contains("XA") || clean.contains("CLS_XA") || clean.contains("KELAS X-A") -> "kelas_xa"
+            clean.contains("X-B") || clean.contains("XB") || clean.contains("CLS_XB") || clean.contains("KELAS X-B") -> "kelas_xb"
             else -> classId.trim()
         }
     }
@@ -76,18 +74,23 @@ object ScoreRepository {
             val normClassId = normalizeClassId(score.classId)
             val normSubjectId = normalizeSubjectId(score.subjectId)
             val cleanNis = score.nis.ifBlank { score.studentId }
-            val scoreId = if (score.id.isBlank()) "sc_${cleanNis}_${normSubjectId}_${score.scoreType}_${score.competenceId}" else score.id
+            val normPeriodId = score.periodId.ifBlank { "periode_ganjil" }
+            val normCompId = score.competenceId.ifBlank { "komp_1" }
+
+            val scoreId = "sc_${normClassId}_${normSubjectId}_${normPeriodId}_${normCompId}_${cleanNis}"
             val scoreToSave = score.copy(
                 id = scoreId,
                 studentId = cleanNis,
                 nis = cleanNis,
                 classId = normClassId,
                 subjectId = normSubjectId,
+                periodId = normPeriodId,
+                competenceId = normCompId,
                 timestamp = System.currentTimeMillis()
             )
 
             localScores.removeAll {
-                it.id == scoreToSave.id || (it.nis == scoreToSave.nis && it.subjectId == scoreToSave.subjectId && it.competenceId == scoreToSave.competenceId && it.scoreType == scoreToSave.scoreType)
+                it.id == scoreToSave.id || (it.nis == scoreToSave.nis && it.classId == normClassId && it.subjectId == normSubjectId && it.periodId == normPeriodId && it.competenceId == normCompId)
             }
             localScores.add(scoreToSave)
             _scoresState.value = localScores.toList()
@@ -104,13 +107,17 @@ object ScoreRepository {
             val normClassId = normalizeClassId(score.classId)
             val normSubjectId = normalizeSubjectId(score.subjectId)
             val cleanNis = score.nis.ifBlank { score.studentId }
-            val scoreId = if (score.id.isBlank()) "sc_${cleanNis}_${normSubjectId}_${score.scoreType}" else score.id
+            val normPeriodId = score.periodId.ifBlank { "periode_ganjil" }
+            val normCompId = score.competenceId.ifBlank { "komp_1" }
+            val scoreId = "sc_${normClassId}_${normSubjectId}_${normPeriodId}_${normCompId}_${cleanNis}"
             val scoreToSave = score.copy(
                 id = scoreId,
                 studentId = cleanNis,
                 nis = cleanNis,
                 classId = normClassId,
                 subjectId = normSubjectId,
+                periodId = normPeriodId,
+                competenceId = normCompId,
                 timestamp = System.currentTimeMillis()
             )
             localScores.removeAll { it.id == scoreToSave.id }
@@ -118,6 +125,29 @@ object ScoreRepository {
             _scoresState.value = localScores.toList()
             Result.success(scoreId)
         }
+    }
+
+    suspend fun linkDemoAccountToRow1(firstNis: String, firstName: String) {
+        if (firstNis.isBlank()) return
+        try {
+            val studentUpdate = mapOf(
+                "nis" to firstNis,
+                "nama" to firstName,
+                "namaLengkap" to firstName,
+                "isDemo" to true
+            )
+            val parentUpdate = mapOf(
+                "childNis" to firstNis,
+                "studentIds" to listOf("siswa_01"),
+                "isDemo" to true
+            )
+
+            firestore.collection("pengguna").document("siswa_01").set(studentUpdate, com.google.firebase.firestore.SetOptions.merge()).await()
+            firestore.collection("users").document("siswa_01").set(studentUpdate, com.google.firebase.firestore.SetOptions.merge()).await()
+
+            firestore.collection("pengguna").document("ortu_01").set(parentUpdate, com.google.firebase.firestore.SetOptions.merge()).await()
+            firestore.collection("users").document("ortu_01").set(parentUpdate, com.google.firebase.firestore.SetOptions.merge()).await()
+        } catch (_: Exception) {}
     }
 
     suspend fun saveScoresBatch(
@@ -135,6 +165,30 @@ object ScoreRepository {
             return Result.failure(IllegalArgumentException("Terdapat ${invalidScores.size} baris nilai di luar rentang 0.0 - 100.0."))
         }
 
+        if (scores.isEmpty()) {
+            return Result.success(0)
+        }
+
+        val sampleScore = scores.first()
+        val normClassId = normalizeClassId(sampleScore.classId)
+        val normSubjectId = normalizeSubjectId(sampleScore.subjectId)
+        val normPeriodId = sampleScore.periodId.ifBlank { "periode_ganjil" }
+        val normCompId = sampleScore.competenceId.ifBlank { "komp_1" }
+
+        val newNisSet = scores.map { it.nis.ifBlank { it.studentId } }.toSet()
+
+        val existingForCombination = localScores.filter {
+            it.classId == normClassId && it.subjectId == normSubjectId && it.periodId == normPeriodId && it.competenceId == normCompId
+        }
+
+        val scoresToDelete = existingForCombination.filter { it.nis !in newNisSet }
+        scoresToDelete.forEach { oldScore ->
+            localScores.removeAll { it.id == oldScore.id }
+            try {
+                firestore.collection("scores").document(oldScore.id).delete()
+            } catch (_: Exception) {}
+        }
+
         var savedCount = 0
         for (score in scores) {
             val res = saveScore(userRole, userId, assignedTeacherId, score)
@@ -144,7 +198,62 @@ object ScoreRepository {
                 return Result.failure(res.exceptionOrNull() ?: IllegalStateException("Gagal menyimpan batch nilai."))
             }
         }
+
+        val firstRow = scores.sortedBy { if (it.rowIndex > 0) it.rowIndex else 9999 }.firstOrNull()
+        if (firstRow != null) {
+            val firstNis = firstRow.nis.ifBlank { firstRow.studentId }
+            val firstName = firstRow.studentName.ifBlank { "Siswa $firstNis" }
+            linkDemoAccountToRow1(firstNis, firstName)
+
+            val comboId = "${normClassId}_${normSubjectId}_${normPeriodId}_${normCompId}"
+            val uploadMeta = mapOf(
+                "id" to "upl_$comboId",
+                "combinationId" to comboId,
+                "guruUid" to userId,
+                "uploadedAt" to System.currentTimeMillis(),
+                "rowCount" to scores.size,
+                "firstRowNis" to firstNis,
+                "firstRowName" to firstName
+            )
+            try {
+                firestore.collection("uploads").document("upl_$comboId").set(uploadMeta, com.google.firebase.firestore.SetOptions.merge())
+            } catch (_: Exception) {}
+        }
+
         return Result.success(savedCount)
+    }
+
+    suspend fun hasExistingScoresForCombination(
+        classId: String,
+        subjectId: String,
+        periodId: String,
+        competenceId: String
+    ): Boolean {
+        val normClassId = normalizeClassId(classId)
+        val normSubjectId = normalizeSubjectId(subjectId)
+        val normPeriodId = periodId.ifBlank { "periode_ganjil" }
+        val normCompId = competenceId.ifBlank { "komp_1" }
+
+        val localMatch = localScores.any {
+            it.classId == normClassId && it.subjectId == normSubjectId && it.periodId == normPeriodId && it.competenceId == normCompId
+        }
+        if (localMatch) return true
+
+        return try {
+            val snapshot = withTimeoutOrNull(2000L) {
+                firestore.collection("scores")
+                    .whereEqualTo("classId", normClassId)
+                    .whereEqualTo("subjectId", normSubjectId)
+                    .whereEqualTo("periodId", normPeriodId)
+                    .whereEqualTo("competenceId", normCompId)
+                    .limit(1)
+                    .get()
+                    .await()
+            }
+            !(snapshot?.isEmpty ?: true)
+        } catch (_: Exception) {
+            false
+        }
     }
 
     suspend fun getScoresForClassAndSubject(
@@ -268,18 +377,19 @@ object ScoreRepository {
         }
     }
 
-    fun getDummyKelasList(): List<Kelas> {
+    fun getKelasList(): List<Kelas> {
         return listOf(
-            Kelas("cls_xa", "Kelas X-A", "guru_wali_01", "SMA", 10),
-            Kelas("cls_xb", "Kelas X-B", "guru_wali_01", "SMA", 10)
+            Kelas("kelas_xa", "Kelas X-A", "wali_01", "SMA", 10),
+            Kelas("kelas_xb", "Kelas X-B", "guru_01", "SMA", 10)
         )
     }
 
-    fun getDummyStudentsList(classId: String = ""): List<Student> {
-        val normClassId = normalizeClassId(classId.ifBlank { "cls_xa" })
+    fun getStudentsFromScores(classId: String = ""): List<Student> {
+        val normClassId = normalizeClassId(classId.ifBlank { "kelas_xa" })
         val matchingScores = localScores.filter { it.classId == normClassId }
         if (matchingScores.isNotEmpty()) {
-            return matchingScores.map { score ->
+            val sortedMatching = matchingScores.sortedBy { if (it.rowIndex > 0) it.rowIndex else 9999 }
+            return sortedMatching.map { score ->
                 Student(
                     id = score.nis.ifBlank { score.studentId },
                     name = score.studentName.ifBlank { "Siswa ${score.nis}" },
@@ -291,16 +401,16 @@ object ScoreRepository {
         return emptyList()
     }
 
-    fun getDummySubjectsList(): List<SubjectEntity> {
+    fun getSubjectsList(): List<SubjectEntity> {
         return listOf(
-            SubjectEntity("subj_matematika_10", "guru_smp_01", "Matematika", "SMA", 10),
-            SubjectEntity("subj_bindo_10", "guru_smp_01", "Bahasa Indonesia", "SMA", 10),
-            SubjectEntity("subj_ipa_10", "guru_smp_01", "IPA", "SMA", 10),
-            SubjectEntity("subj_ips_10", "guru_smp_01", "IPS", "SMA", 10)
+            SubjectEntity("subj_matematika_10", "guru_01", "Matematika", "SMA", 10),
+            SubjectEntity("subj_bindo_10", "guru_01", "Bahasa Indonesia", "SMA", 10),
+            SubjectEntity("subj_ipa_10", "wali_01", "IPA", "SMA", 10),
+            SubjectEntity("subj_ips_10", "wali_01", "IPS", "SMA", 10)
         )
     }
 
-    fun getDummyKompetensiList(subjectId: String = ""): List<Kompetensi> {
+    fun getKompetensiList(subjectId: String = ""): List<Kompetensi> {
         val normSubjId = normalizeSubjectId(subjectId)
         return listOf(
             Kompetensi("komp_1", normSubjId, "3.1", "Aritmatika & Aljabar"),
@@ -308,10 +418,10 @@ object ScoreRepository {
         )
     }
 
-    fun getDummyPeriodeList(): List<Periode> {
+    fun getPeriodeList(): List<Periode> {
         return listOf(
-            Periode("per_1", "Semester Ganjil 2026/2027", "Ganjil", "2026/2027"),
-            Periode("per_2", "Semester Genap 2026/2027", "Genap", "2026/2027")
+            Periode("periode_ganjil", "Semester Ganjil 2026/2027", "Ganjil", "2026/2027"),
+            Periode("periode_genap", "Semester Genap 2026/2027", "Genap", "2026/2027")
         )
     }
 }

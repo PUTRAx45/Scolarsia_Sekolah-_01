@@ -107,9 +107,9 @@ interface ApiService {
                 .addInterceptor(dynamicHostInterceptor)
                 .addInterceptor(retryInterceptor)
                 .addInterceptor(logging)
-                .connectTimeout(90, TimeUnit.SECONDS)
-                .readTimeout(90, TimeUnit.SECONDS)
-                .writeTimeout(90, TimeUnit.SECONDS)
+                .connectTimeout(4, TimeUnit.SECONDS)
+                .readTimeout(60, TimeUnit.SECONDS)
+                .writeTimeout(60, TimeUnit.SECONDS)
                 .build()
 
             val baseUrl = com.example.kawansekolah.utils.DevHost.getBackendBaseUrl()

@@ -49,8 +49,6 @@ data class SubjectWithDetails(
     val aiInsight: AiInsightEntity? = null
 )
 
-// === MODEL ROLE GURU MAPEL & WALI KELAS ===
-
 data class Kelas(
     val id: String = "",
     val name: String = "",
@@ -88,22 +86,29 @@ data class Penugasan(
 )
 
 enum class ScoreType(val label: String) {
+    REKAP_NILAI("Rekap Nilai"),
     KUIS_HARIAN("Kuis Harian"),
     KARAKTER("Penilaian Karakter")
 }
 
 data class Score(
     val id: String = "",
-    val studentId: String = "09231",
-    val nis: String = "09231",
+    val studentId: String = "",
+    val nis: String = "",
     val studentName: String = "",
     val teacherId: String = "",
     val subjectId: String = "",
     val classId: String = "",
     val competenceId: String = "",
     val periodId: String = "",
-    val scoreType: String = "KUIS_HARIAN",
+    val scoreType: String = "REKAP_NILAI",
     val scoreValue: Double = 0.0,
+    val tugas: Double = 0.0,
+    val uts: Double = 0.0,
+    val uas: Double = 0.0,
+    val nilaiAkhir: Double = 0.0,
+    val grade: String = "",
+    val rowIndex: Int = 0,
     val comment: String = "",
     val timestamp: Long = System.currentTimeMillis()
 )

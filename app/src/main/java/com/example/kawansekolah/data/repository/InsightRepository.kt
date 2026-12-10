@@ -7,7 +7,6 @@ import com.example.kawansekolah.domain.AccessPolicy
 import com.example.kawansekolah.domain.AiResponseValidator
 import com.example.kawansekolah.domain.StatisticsCalculator
 import kotlinx.coroutines.withTimeoutOrNull
-import java.util.Locale
 
 object InsightRepository {
 
@@ -43,54 +42,45 @@ object InsightRepository {
         }
 
         if (activeScores.isEmpty()) {
-            return Result.failure(IllegalStateException("BELUM_ADA_NILAI"))
+            return Result.failure(IllegalStateException("Belum ada nilai diunggah untuk kelas/mapel ini"))
         }
 
-        val kuisScores = activeScores.filter { it.scoreType == "KUIS_HARIAN" }.map { it.scoreValue }
-        val karakterScores = activeScores.filter { it.scoreType == "KARAKTER" }.map { it.scoreValue }
-
-        val avgKuis = if (kuisScores.isNotEmpty()) StatisticsCalculator.calculateAverage(kuisScores) else activeScores.map { it.scoreValue }.average()
-        val avgKarakter = if (karakterScores.isNotEmpty()) StatisticsCalculator.calculateAverage(karakterScores) else activeScores.map { it.scoreValue }.average()
-
-        val allScoreNumbers = activeScores.map { it.scoreValue }
+        val allScoreNumbers = activeScores.map { if (it.nilaiAkhir > 0) it.nilaiAkhir else it.scoreValue }
         val overallStats = StatisticsCalculator.calculateSummary(allScoreNumbers)
 
-        val highestItem = activeScores.maxByOrNull { it.scoreValue }
-        val lowestItem = activeScores.minByOrNull { it.scoreValue }
+        val highestItem = activeScores.maxByOrNull { if (it.nilaiAkhir > 0) it.nilaiAkhir else it.scoreValue }
+        val lowestItem = activeScores.minByOrNull { if (it.nilaiAkhir > 0) it.nilaiAkhir else it.scoreValue }
 
-        val topStudentName = highestItem?.studentName?.ifBlank { "Siswa ${highestItem.nis}" } ?: "Siswa Terbaik"
-        val topStudentScore = highestItem?.scoreValue ?: overallStats.highest
+        val topStudentName = highestItem?.studentName?.ifBlank { "NIS ${highestItem.nis}" } ?: "-"
+        val topStudentScore = if ((highestItem?.nilaiAkhir ?: 0.0) > 0) highestItem!!.nilaiAkhir else (highestItem?.scoreValue ?: 0.0)
 
-        val lowStudentName = lowestItem?.studentName?.ifBlank { "Siswa ${lowestItem.nis}" } ?: "Siswa Terendah"
-        val lowStudentScore = lowestItem?.scoreValue ?: overallStats.lowest
+        val lowStudentName = lowestItem?.studentName?.ifBlank { "NIS ${lowestItem.nis}" } ?: "-"
+        val lowStudentScore = if ((lowestItem?.nilaiAkhir ?: 0.0) > 0) lowestItem!!.nilaiAkhir else (lowestItem?.scoreValue ?: 0.0)
 
         val req = AiInsightRequest(
             mode = "AUTO_INSIGHT",
             studentId = studentId,
             studentName = "Siswa Kelas $classId",
-            schoolLevel = "SMA",
-            grade = 10,
+            schoolLevel = "SMP",
+            grade = 9,
             subject = subjectName,
             finalScore = overallStats.average,
             topics = listOf(
-                TopicScoreDto("Kuis Harian (Rata-rata)", avgKuis, 1.0),
-                TopicScoreDto("Penilaian Karakter (Rata-rata)", avgKarakter, 1.0)
+                TopicScoreDto("Nilai Akhir", overallStats.average, 1.0)
             )
         )
 
         return try {
-            val insightResult = withTimeoutOrNull(25_000L) {
+            val insightResult = withTimeoutOrNull(20_000L) {
                 val res = AiRepository.fetchAiInsight(req)
 
                 val (isValid, _) = AiResponseValidator.validateResponse(res)
                 val rawRecommendation = res.data?.aiRecommendation ?: ""
 
-                val fallbackRecommendation = "Berdasarkan analisis nilai $subjectName kelas $classId (termasuk hasil unggah CSV terbaru):\n\n• Siswa Nilai Tertinggi: $topStudentName (${String.format(Locale.getDefault(), "%.1f", topStudentScore)})\n• Siswa Nilai Terendah: $lowStudentName (${String.format(Locale.getDefault(), "%.1f", lowStudentScore)})\n• Rata-rata Kelas: ${String.format(Locale.getDefault(), "%.1f", overallStats.average)}\n\nRekomendasi Belajar: Berikan materi pengayaan untuk $topStudentName dan pendampingan remedial khusus pada topik terlemah untuk $lowStudentName."
-
-                val finalRecommendation = if (isValid && rawRecommendation.isNotBlank()) {
-                    "$rawRecommendation\n\n📊 Rincian Peringkat Siswa:\n🏆 Tertinggi: $topStudentName (${String.format(Locale.getDefault(), "%.1f", topStudentScore)})\n⚠️ Terendah: $lowStudentName (${String.format(Locale.getDefault(), "%.1f", lowStudentScore)})"
+                val finalRecommendation = if (isValid && rawRecommendation.isNotBlank() && !rawRecommendation.contains("Belum ada data nilai")) {
+                    rawRecommendation
                 } else {
-                    fallbackRecommendation
+                    "Analisis AI tidak dapat ditampilkan, silakan coba lagi"
                 }
 
                 val insight = AiInsight(
@@ -119,7 +109,7 @@ object InsightRepository {
                     highestScore = topStudentScore,
                     highestStudentName = topStudentName,
                     lowestStudentName = lowStudentName,
-                    recommendation = "Berdasarkan analisis nilai $subjectName kelas $classId:\n• Siswa Nilai Tertinggi: $topStudentName (${String.format(Locale.getDefault(), "%.1f", topStudentScore)})\n• Siswa Nilai Terendah: $lowStudentName (${String.format(Locale.getDefault(), "%.1f", lowStudentScore)})\n• Rata-rata Kelas: ${String.format(Locale.getDefault(), "%.1f", overallStats.average)}\n\nAnalisis AI Analytics belum tersedia, mencoba kembali saat terhubung ke server."
+                    recommendation = "Analisis AI tidak dapat ditampilkan, silakan coba lagi"
                 )
             )
         } catch (_: Exception) {
@@ -134,7 +124,7 @@ object InsightRepository {
                     highestScore = topStudentScore,
                     highestStudentName = topStudentName,
                     lowestStudentName = lowStudentName,
-                    recommendation = "Berdasarkan analisis nilai $subjectName kelas $classId:\n• Siswa Nilai Tertinggi: $topStudentName (${String.format(Locale.getDefault(), "%.1f", topStudentScore)})\n• Siswa Nilai Terendah: $lowStudentName (${String.format(Locale.getDefault(), "%.1f", lowStudentScore)})\n• Rata-rata Kelas: ${String.format(Locale.getDefault(), "%.1f", overallStats.average)}\n\nAnalisis AI Analytics belum tersedia."
+                    recommendation = "Analisis AI tidak dapat ditampilkan, silakan coba lagi"
                 )
             )
         }

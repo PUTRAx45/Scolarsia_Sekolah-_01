@@ -41,8 +41,11 @@ import com.example.kawansekolah.BuildConfig
 import com.example.kawansekolah.R
 import com.example.kawansekolah.data.model.User
 import com.example.kawansekolah.data.model.UserRole
+import com.example.kawansekolah.domain.LoginGuard
 import com.example.kawansekolah.utils.DevHost
 import com.example.kawansekolah.utils.UserSessionManager
+import com.google.firebase.Firebase
+import com.google.firebase.auth.auth
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -67,14 +70,20 @@ fun LoginScreen(
     var passwordInput by remember { mutableStateOf("") }
     var isPasswordVisible by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf("") }
+    var loginSubmitted by remember { mutableStateOf(false) }
 
     var showServerConfigDialog by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        authViewModel.resetState()
+    }
 
     LaunchedEffect(initialRole) {
         selectedRole = initialRole
         identifierInput = ""
         passwordInput = ""
         errorMessage = ""
+        loginSubmitted = false
         authViewModel.resetState()
     }
 
@@ -105,20 +114,32 @@ fun LoginScreen(
     LaunchedEffect(authUiState) {
         when (val state = authUiState) {
             is AuthUiState.Success -> {
-                val user = state.user
-                val roleName = when (selectedRole) {
-                    UserRole.SISWA -> "SISWA"
-                    UserRole.GURU -> "GURU"
-                    UserRole.WALI_KELAS -> "WALI_KELAS"
-                    UserRole.ORANG_TUA -> "ORANG_TUA"
-                    UserRole.ADMIN -> "ADMIN"
-                }
-                val finalUser = user.copy(
-                    role = roleName,
-                    name = if (user.name.isBlank()) "Pengguna ${selectedRole.label}" else user.name
+                val firebaseUser = Firebase.auth.currentUser
+                val selected = selectedRole.name
+                val verifiedRoles = state.user.roles
+                val allowed = LoginGuard.isLoginAllowed(
+                    loginSubmitted = loginSubmitted,
+                    firebaseUid = firebaseUser?.uid,
+                    profileUid = state.user.uid,
+                    selectedRole = selected,
+                    verifiedRoles = verifiedRoles
                 )
-                sessionManager.saveEmailHistory(finalUser.email)
-                onLoginSuccessUser(finalUser)
+                if (allowed) {
+                    val finalUser = state.user.copy(
+                        role = selected.uppercase(),
+                        name = if (state.user.name.isBlank()) "Pengguna ${selectedRole.label}" else state.user.name
+                    )
+                    sessionManager.saveEmailHistory(finalUser.email)
+                    onLoginSuccessUser(finalUser)
+                } else {
+                    val wasSubmitted = loginSubmitted
+                    authViewModel.resetState()
+                    loginSubmitted = false
+                    if (wasSubmitted) {
+                        if (firebaseUser != null) Firebase.auth.signOut()
+                        errorMessage = "Akun ini tidak memiliki akses sebagai peran tersebut."
+                    }
+                }
             }
             is AuthUiState.Error -> {
                 errorMessage = state.message
@@ -334,6 +355,8 @@ fun LoginScreen(
                         return@Button
                     }
 
+                    if (Firebase.auth.currentUser != null) Firebase.auth.signOut()
+                    loginSubmitted = true
                     authViewModel.login(inputEmail, inputPass, selectedRole, context)
                 },
                 modifier = Modifier

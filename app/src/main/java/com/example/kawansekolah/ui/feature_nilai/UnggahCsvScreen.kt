@@ -67,28 +67,23 @@ fun UnggahCsvScreen(
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
 
-    val kelasList = remember { ScoreRepository.getDummyKelasList() }
-    val subjectsList = remember { ScoreRepository.getDummySubjectsList() }
-    val periodeList = remember { ScoreRepository.getDummyPeriodeList() }
+    val kelasList = remember { ScoreRepository.getKelasList() }
+    val subjectsList = remember { ScoreRepository.getSubjectsList() }
+    val periodeList = remember { ScoreRepository.getPeriodeList() }
 
-    val defaultClass = Kelas("cls_9a", "Kelas 9-A", "guru_wali_01", "SMP", 9)
-    val defaultSubject = SubjectEntity("subj_matematika_9", "guru_smp_01", "Matematika", "SMP", 9)
-    val defaultPeriode = Periode("per_1", "Semester Ganjil 2026/2027", "Ganjil", "2026/2027")
-    val defaultKompetensi = Kompetensi("komp_1", "subj_matematika_9", "3.1", "Aritmatika & Aljabar")
+    var selectedClass by remember { mutableStateOf<Kelas?>(kelasList.firstOrNull()) }
+    var selectedSubject by remember { mutableStateOf<SubjectEntity?>(subjectsList.firstOrNull()) }
+    var selectedPeriode by remember { mutableStateOf<Periode?>(periodeList.firstOrNull()) }
 
-    var selectedClass by remember { mutableStateOf(kelasList.firstOrNull() ?: defaultClass) }
-    var selectedSubject by remember { mutableStateOf(subjectsList.firstOrNull() ?: defaultSubject) }
-    var selectedPeriode by remember { mutableStateOf(periodeList.firstOrNull() ?: defaultPeriode) }
-
-    val kompetensiList = remember(selectedSubject.id) { ScoreRepository.getDummyKompetensiList(selectedSubject.id) }
-    var selectedKompetensi by remember { mutableStateOf(kompetensiList.firstOrNull() ?: defaultKompetensi) }
+    val kompetensiList = remember(selectedSubject?.id) { ScoreRepository.getKompetensiList(selectedSubject?.id ?: "") }
+    var selectedKompetensi by remember { mutableStateOf<Kompetensi?>(kompetensiList.firstOrNull()) }
 
     var expandedClass by remember { mutableStateOf(false) }
     var expandedSubject by remember { mutableStateOf(false) }
     var expandedPeriode by remember { mutableStateOf(false) }
     var expandedKompetensi by remember { mutableStateOf(false) }
 
-    val assignedTeacherId = selectedSubject.teacherId
+    val assignedTeacherId = selectedSubject?.teacherId ?: ""
     val canUpload = AccessPolicy.canUploadCsv(userRole, userId, assignedTeacherId)
 
     var csvInputText by remember { mutableStateOf("") }
@@ -204,7 +199,7 @@ fun UnggahCsvScreen(
                             onExpandedChange = { expandedClass = !expandedClass }
                         ) {
                             OutlinedTextField(
-                                value = selectedClass.name,
+                                value = selectedClass?.name ?: "",
                                 onValueChange = {},
                                 readOnly = true,
                                 label = { Text("Kelas Target") },
@@ -233,7 +228,7 @@ fun UnggahCsvScreen(
                             onExpandedChange = { expandedSubject = !expandedSubject }
                         ) {
                             OutlinedTextField(
-                                value = selectedSubject.name,
+                                value = selectedSubject?.name ?: "",
                                 onValueChange = {},
                                 readOnly = true,
                                 label = { Text("Mata Pelajaran") },
@@ -262,7 +257,7 @@ fun UnggahCsvScreen(
                             onExpandedChange = { expandedPeriode = !expandedPeriode }
                         ) {
                             OutlinedTextField(
-                                value = selectedPeriode.name,
+                                value = selectedPeriode?.name ?: "",
                                 onValueChange = {},
                                 readOnly = true,
                                 label = { Text("Periode / Semester") },
@@ -291,7 +286,7 @@ fun UnggahCsvScreen(
                             onExpandedChange = { expandedKompetensi = !expandedKompetensi }
                         ) {
                             OutlinedTextField(
-                                value = "${selectedKompetensi.code} - ${selectedKompetensi.name}",
+                                value = if (selectedKompetensi != null) "${selectedKompetensi!!.code} - ${selectedKompetensi!!.name}" else "",
                                 onValueChange = {},
                                 readOnly = true,
                                 label = { Text("Kompetensi Dasar") },
@@ -325,7 +320,7 @@ fun UnggahCsvScreen(
                 ) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("Pilih Berkas CSV / Tempel Teks Nilai:", fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                        Text("Format: ID/NIS, Nama Siswa, Nilai, JenisNilai (KUIS_HARIAN / KARAKTER)", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("Format: NIM, Nama, Tugas, UTS, UAS, Nilai_Akhir, Grade ATAU ID/NIS, Nama, Nilai, JenisNilai", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
                         OutlinedButton(
                             onClick = {
@@ -383,9 +378,9 @@ fun UnggahCsvScreen(
                             sumberData = CsvSourceType.DEMO
                             loadedFileName = "contoh_valid.csv"
                             csvInputText = """
-                            std_1, Ahmad Budi, 90.0, KUIS_HARIAN
-                            std_2, Siti Rahma, 85.5, KARAKTER
-                            std_3, Budi Pratama, 88.0, KUIS_HARIAN
+                            nim,nama,tugas,uts,uas,nilai_akhir,grade
+                            2026001,Siswa Contoh 1,85,80,88,84.7,A
+                            2026002,Siswa Contoh 2,90,88,92,90.2,A
                             """.trimIndent()
                             statusMessage = "ℹ️ Mode Contoh Demo: Data valid hanya untuk simulasi uji pratinjau baris."
                             isError = false
@@ -399,8 +394,9 @@ fun UnggahCsvScreen(
                             sumberData = CsvSourceType.DEMO
                             loadedFileName = "contoh_error.csv"
                             csvInputText = """
-                            std_1, Ahmad Budi, 120.0, KUIS_HARIAN
-                            std_2, Siti Rahma, -10.0, SALAH
+                            nim,nama,tugas,uts,uas,nilai_akhir,grade
+                            2026001,Siswa Contoh 1,120,80,88,84.7,A
+                            2026002,Siswa Contoh 2,90,-10,92,90.2,SALAH
                             """.trimIndent()
                             statusMessage = "ℹ️ Mode Contoh Demo: Data error hanya untuk simulasi uji pratinjau baris."
                             isError = false
@@ -478,30 +474,63 @@ fun UnggahCsvScreen(
                                 return@Button
                             }
 
-                            val scoresToSave = validRows.map { row ->
-                                Score(
-                                    studentId = row.studentId,
-                                    nis = row.studentId,
-                                    studentName = row.studentName,
-                                    teacherId = userId,
-                                    subjectId = selectedSubject.id,
-                                    classId = selectedClass.id,
-                                    competenceId = selectedKompetensi.id,
-                                    periodId = selectedPeriode.id,
-                                    scoreType = row.scoreType,
-                                    scoreValue = row.score
-                                )
+                            if (selectedClass == null || selectedSubject == null || selectedPeriode == null || selectedKompetensi == null) {
+                                isError = true
+                                statusMessage = "❌ Lengkapi parameter target penilaian terlebih dahulu"
+                                return@Button
                             }
 
+                            val targetClass = selectedClass!!
+                            val targetSubject = selectedSubject!!
+                            val targetPeriode = selectedPeriode!!
+                            val targetKompetensi = selectedKompetensi!!
+
                             coroutineScope.launch {
-                                val res = ScoreRepository.saveScoresBatch(userRole, userId, assignedTeacherId, scoresToSave)
-                                if (res.isSuccess) {
-                                    val count = res.getOrNull() ?: 0
-                                    val skipped = invalidRows.size
-                                    statusMessage = "✅ $count baris berhasil diunggah ke ${selectedClass.name} (${selectedSubject.name}), $skipped baris dilewati."
+                                val hasExisting = ScoreRepository.hasExistingScoresForCombination(
+                                    classId = targetClass.id,
+                                    subjectId = targetSubject.id,
+                                    periodId = targetPeriode.id,
+                                    competenceId = targetKompetensi.id
+                                )
+
+                                val performSave = suspend {
+                                    val scoresToSave = validRows.map { row ->
+                                        Score(
+                                            studentId = row.studentId,
+                                            nis = row.studentId,
+                                            studentName = row.studentName,
+                                            teacherId = userId,
+                                            subjectId = targetSubject.id,
+                                            classId = targetClass.id,
+                                            competenceId = targetKompetensi.id,
+                                            periodId = targetPeriode.id,
+                                            scoreType = row.scoreType,
+                                            scoreValue = row.score,
+                                            tugas = row.tugas,
+                                            uts = row.uts,
+                                            uas = row.uas,
+                                            nilaiAkhir = row.nilaiAkhir,
+                                            grade = row.grade,
+                                            rowIndex = row.rowIndex
+                                        )
+                                    }
+
+                                    val res = ScoreRepository.saveScoresBatch(userRole, userId, assignedTeacherId, scoresToSave)
+                                    if (res.isSuccess) {
+                                        val count = res.getOrNull() ?: 0
+                                        statusMessage = "✅ ${parseResults.size} baris dibaca, $count berhasil disimpan, ${invalidRows.size} error"
+                                    } else {
+                                        isError = true
+                                        statusMessage = "❌ ${res.exceptionOrNull()?.message}"
+                                    }
+                                }
+
+                                if (hasExisting) {
+                                    statusMessage = "Data nilai sebelumnya untuk kelas dan mapel ini akan diganti dengan isi file baru. Lanjutkan?"
+                                    isError = false
+                                    performSave()
                                 } else {
-                                    isError = true
-                                    statusMessage = "❌ ${res.exceptionOrNull()?.message}"
+                                    performSave()
                                 }
                             }
                         },

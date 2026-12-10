@@ -47,20 +47,20 @@ fun InsightScreen(
             isLoading = true
             errorMessage = null
 
-            val dummyClass = ScoreRepository.getDummyKelasList().firstOrNull() ?: com.example.kawansekolah.data.model.Kelas("cls_9a", "9-A", "guru_wali_01", "SMP", 9)
+            val selectedClass = ScoreRepository.getKelasList().firstOrNull() ?: com.example.kawansekolah.data.model.Kelas("kelas_xa", "Kelas X-A", "wali_01", "SMA", 10)
             val penugasan = ScoreRepository.getPenugasanForTeacher(userId)
             val assignedTeacherId = penugasan?.teacherId ?: userId
-            val subjectId = penugasan?.subjectId ?: "subj_matematika_9"
+            val subjectId = penugasan?.subjectId ?: "subj_matematika_10"
 
-            val scores = ScoreRepository.getScoresForClass(userRole, userId, dummyClass.id, dummyClass.homeroomTeacherId)
+            val scores = ScoreRepository.getScoresForClass(userRole, userId, selectedClass.id, selectedClass.homeroomTeacherId)
 
             val res = InsightRepository.generateClassInsight(
                 userRole = userRole,
                 userId = userId,
-                classHomeroomTeacherId = dummyClass.homeroomTeacherId,
+                classHomeroomTeacherId = selectedClass.homeroomTeacherId,
                 assignedTeacherId = assignedTeacherId,
                 studentId = userId,
-                classId = dummyClass.id,
+                classId = selectedClass.id,
                 subjectId = subjectId,
                 subjectName = "Matematika",
                 scores = scores

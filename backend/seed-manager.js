@@ -20,8 +20,8 @@ const DUMMY_USERS = [
   { uid: 'admin_01', email: 'admin12@scolarsia.ac.id', name: 'Arif Setiawan, S.Kom.', roles: ['ADMIN'], isSuperAdmin: true, password: '1a2d3m4i5n' },
   { uid: 'guru_01', email: 'guru12@scolarsia.ac.id', name: 'Budi Santoso, S.Pd.', roles: ['GURU', 'WALI_KELAS'], classes: ['X-A'], subjects: ['Matematika', 'Bahasa Indonesia'], password: '1g2u3r4u' },
   { uid: 'wali_01', email: 'walikelas12@scolarsia.ac.id', name: 'Nining Suriyem, M.Pd.', roles: ['WALI_KELAS', 'GURU'], classes: ['X-A'], subjects: ['IPA', 'IPS'], password: '1w2a3l4i' },
-  { uid: 'siswa_01', email: 'siswa01@scolarsia.ac.id', name: 'Ahmad Budi', roles: ['SISWA'], nis: '09231', class: 'X-A', password: '1s2i3w4a' },
-  { uid: 'ortu_01', email: 'ortu_siswa01@scolarsia.ac.id', name: 'Bapak Ahmad', roles: ['ORANG_TUA'], studentId: '09231', password: '1o2r3a4n5g' }
+  { uid: 'siswa_01', email: 'siswa01@scolarsia.ac.id', name: 'Ahmad Fauzi', roles: ['SISWA'], nis: '2024001', class: '9-A', password: '1s2i3w4a' },
+  { uid: 'ortu_01', email: 'ortu_siswa01@scolarsia.ac.id', name: 'Bapak Ahmad', roles: ['ORANG_TUA'], studentId: '2024001', childNis: '2024001', password: '1o2r3a4n5g' }
 ];
 
 async function seedData() {

@@ -40,12 +40,12 @@ class ScoreValidatorTest {
 
     @Test
     fun `parseCsvRow validates valid CSV line correctly`() {
-        val line = "std_1, Ahmad Budi, 88.5, KUIS_HARIAN"
+        val line = "std_1, Siswa Uji 1, 88.5, KUIS_HARIAN"
         val result = ScoreValidator.parseCsvRow(1, line)
 
         assertTrue(result.isValid)
         assertEquals("std_1", result.studentId)
-        assertEquals("Ahmad Budi", result.studentName)
+        assertEquals("Siswa Uji 1", result.studentName)
         assertEquals(88.5, result.score, 0.001)
         assertEquals("KUIS_HARIAN", result.scoreType)
         assertNull(result.errorMessage)
@@ -53,13 +53,13 @@ class ScoreValidatorTest {
 
     @Test
     fun `parseCsvRow flags invalid score or format`() {
-        val lineInvalidScore = "std_1, Ahmad Budi, 120.0, KUIS_HARIAN"
+        val lineInvalidScore = "std_1, Siswa Uji 1, 120.0, KUIS_HARIAN"
         val res1 = ScoreValidator.parseCsvRow(1, lineInvalidScore)
 
         assertFalse(res1.isValid)
         assertNotNull(res1.errorMessage)
 
-        val lineInvalidType = "std_1, Ahmad Budi, 85.0, TYPE_SALAH"
+        val lineInvalidType = "std_1, Siswa Uji 1, 85.0, TYPE_SALAH"
         val res2 = ScoreValidator.parseCsvRow(2, lineInvalidType)
 
         assertFalse(res2.isValid)
@@ -68,19 +68,19 @@ class ScoreValidatorTest {
 
     @Test
     fun `parseCsvRow handles semicolon delimiter and decimal comma`() {
-        val lineSemicolon = "std_2; Siti Rahma; 85,5; KARAKTER"
+        val lineSemicolon = "std_2; Siswa Uji 2; 85,5; KARAKTER"
         val res = ScoreValidator.parseCsvRow(1, lineSemicolon)
 
         assertTrue(res.isValid)
         assertEquals("std_2", res.studentId)
-        assertEquals("Siti Rahma", res.studentName)
+        assertEquals("Siswa Uji 2", res.studentName)
         assertEquals(85.5, res.score, 0.001)
         assertEquals("KARAKTER", res.scoreType)
     }
 
     @Test
     fun `validateCsvContent strips UTF-8 BOM and ignores empty lines`() {
-        val csvWithBom = "\uFEFFid,nama,nilai,jenis\nstd_1,Ahmad Budi,90.0,KUIS_HARIAN\n\n\nstd_2,Siti Rahma,85.0,KARAKTER"
+        val csvWithBom = "\uFEFFid,nama,nilai,jenis\nstd_1,Siswa Uji 1,90.0,KUIS_HARIAN\n\n\nstd_2,Siswa Uji 2,85.0,KARAKTER"
         val results = ScoreValidator.validateCsvContent(csvWithBom)
 
         assertEquals(2, results.size)
@@ -101,13 +101,13 @@ class ScoreValidatorTest {
 
     @Test
     fun `validateCsvContent supports wide CSV format with components`() {
-        val wideCsv = "nis,nama,tugas,uts,uas,nilai_akhir,grade\n1001,Ahmad Budi,85,90,88,87.6,A\n1002,Siti Rahma,90,88,85,87.6,A"
+        val wideCsv = "nis,nama,tugas,uts,uas,nilai_akhir,grade\n1001,Siswa Uji 1,85,90,88,87.6,A\n1002,Siswa Uji 2,90,88,85,87.6,A"
         val results = ScoreValidator.validateCsvContent(wideCsv)
 
         assertEquals(2, results.size)
         assertTrue(results[0].isValid)
         assertEquals("1001", results[0].studentId)
-        assertEquals("Ahmad Budi", results[0].studentName)
+        assertEquals("Siswa Uji 1", results[0].studentName)
         assertEquals(87.6, results[0].score, 0.001)
     }
 }

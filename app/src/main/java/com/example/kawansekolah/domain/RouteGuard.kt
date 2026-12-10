@@ -39,10 +39,10 @@ object RouteGuard {
 
         val isAdminRoute = adminRoutes.contains(route)
         if (isAdminRoute) {
-            return isSuperAdmin && loginRole == UserRole.ADMIN
+            return loginRole == UserRole.ADMIN && (allowedRoles.isEmpty() || allowedRoles.contains(UserRole.ADMIN))
         }
 
-        if (isSuperAdmin && loginRole == UserRole.ADMIN) {
+        if (loginRole == UserRole.ADMIN && allowedRoles.contains(UserRole.ADMIN)) {
             return isRouteAllowedForRole(activeViewRole, route)
         }
 

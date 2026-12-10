@@ -46,9 +46,16 @@ fun BerandaScreen(
 ) {
     val scoresState by ScoreRepository.scoresState.collectAsState()
     val evaluatedCount = scoresState.map { it.studentId }.distinct().size
-    val totalCount = if (evaluatedCount > 0) evaluatedCount else 15
-    val progressRatio = (evaluatedCount.toFloat() / totalCount).coerceIn(0f, 1f)
-    val percentageStr = "${(progressRatio * 100).toInt()}%"
+    val totalCount = evaluatedCount
+    val hasUploadedScores = scoresState.isNotEmpty()
+
+    val progressRatio = if (hasUploadedScores && totalCount > 0) {
+        (evaluatedCount.toFloat() / totalCount).coerceIn(0f, 1f)
+    } else {
+        0f
+    }
+    val percentageStr = if (hasUploadedScores) "${(progressRatio * 100).toInt()}%" else "0%"
+    val mainProgressText = if (hasUploadedScores) "$evaluatedCount / $totalCount siswa sudah dinilai" else "Belum ada file nilai diunggah"
 
     Column(
         modifier = Modifier
@@ -107,8 +114,8 @@ fun BerandaScreen(
                                 Spacer(modifier = Modifier.height(10.dp))
 
                                 Text(
-                                    text = "$evaluatedCount / $totalCount siswa sudah dinilai",
-                                    fontSize = 22.sp,
+                                    text = mainProgressText,
+                                    fontSize = 20.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = ColorWhite
                                 )
@@ -143,7 +150,7 @@ fun BerandaScreen(
                         }
                     }
 
-                    if (scoresState.isEmpty()) {
+                    if (!hasUploadedScores) {
                         item {
                             EmptyStateView(
                                 title = "Belum ada data nilai",
@@ -152,10 +159,13 @@ fun BerandaScreen(
                         }
                     } else {
                         item {
-                            SectionHeader(title = "Daftar Siswa Dinilai Terakhir")
+                            SectionHeader(title = "Daftar Siswa Dinilai Terakhir", onSeeAllClick = { navController.navigate("guru_input") })
                         }
 
-                        items(scoresState.take(5)) { score ->
+                        val sortedScores = scoresState.sortedBy { if (it.rowIndex > 0) it.rowIndex else 9999 }
+                        items(sortedScores) { score ->
+                            val typeLabel = if (score.scoreType == "REKAP_NILAI") "Rekap Nilai" else score.scoreType
+                            val displayScore = if (score.nilaiAkhir > 0) score.nilaiAkhir else score.scoreValue
                             Card(
                                 modifier = Modifier.fillMaxWidth(),
                                 shape = RoundedCornerShape(12.dp)
@@ -169,10 +179,10 @@ fun BerandaScreen(
                                 ) {
                                     Column {
                                         Text(score.studentName, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                                        Text("NIS: ${score.studentId} • ${score.scoreType}", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text("NIS: ${score.studentId} • $typeLabel", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
                                     Text(
-                                        text = "${score.scoreValue}",
+                                        text = "$displayScore",
                                         fontWeight = FontWeight.Bold,
                                         fontSize = 16.sp,
                                         color = MaterialTheme.colorScheme.primary
@@ -192,14 +202,14 @@ fun BerandaScreen(
                         ) {
                             Column(modifier = Modifier.padding(20.dp)) {
                                 Text(
-                                    text = "REKAPITULASI KELAS 9-A",
+                                    text = "REKAPITULASI KELAS X-A",
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = ColorWhite.copy(alpha = 0.85f)
                                 )
                                 Spacer(modifier = Modifier.height(8.dp))
                                 Text(
-                                    text = "Rata-Rata Kelas: 79,20",
+                                    text = if (hasUploadedScores) "Rata-Rata Kelas: ${String.format("%.2f", scoresState.map { if (it.nilaiAkhir > 0) it.nilaiAkhir else it.scoreValue }.average()).replace('.', ',')}" else "Belum ada nilai diunggah",
                                     fontSize = 20.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = ColorWhite
@@ -231,23 +241,25 @@ fun BerandaScreen(
                         ) {
                             Column(modifier = Modifier.padding(20.dp)) {
                                 Text(
-                                    text = "PERKEMBANGAN NILAI ANAK (Andi Pratama)",
+                                    text = "PERKEMBANGAN NILAI ANAK",
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = ColorWhite.copy(alpha = 0.85f)
                                 )
                                 Spacer(modifier = Modifier.height(8.dp))
                                 Text(
-                                    text = "85,67",
-                                    fontSize = 32.sp,
+                                    text = if (hasUploadedScores) String.format("%.2f", scoresState.map { if (it.nilaiAkhir > 0) it.nilaiAkhir else it.scoreValue }.average()).replace('.', ',') else "Nilai belum diunggah oleh guru",
+                                    fontSize = if (hasUploadedScores) 32.sp else 18.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = ColorWhite
                                 )
-                                Text(
-                                    text = "SMP Kelas 9-A • Peringkat 3 dari 32 siswa",
-                                    fontSize = 12.sp,
-                                    color = ColorWhite.copy(alpha = 0.9f)
-                                )
+                                if (hasUploadedScores) {
+                                    Text(
+                                        text = "SMA Kelas X-A",
+                                        fontSize = 12.sp,
+                                        color = ColorWhite.copy(alpha = 0.9f)
+                                    )
+                                }
                             }
                         }
                     }
@@ -324,15 +336,10 @@ fun BerandaScreen(
                                 )
                                 Spacer(modifier = Modifier.height(8.dp))
                                 Text(
-                                    text = "85,67",
-                                    fontSize = 32.sp,
+                                    text = if (hasUploadedScores) String.format("%.2f", scoresState.map { if (it.nilaiAkhir > 0) it.nilaiAkhir else it.scoreValue }.average()).replace('.', ',') else "Nilai belum diunggah oleh guru",
+                                    fontSize = if (hasUploadedScores) 32.sp else 18.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = ColorWhite
-                                )
-                                Text(
-                                    text = "Peringkat 3 dari 32 siswa",
-                                    fontSize = 12.sp,
-                                    color = ColorWhite.copy(alpha = 0.9f)
                                 )
                             }
                         }
