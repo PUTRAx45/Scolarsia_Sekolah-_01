@@ -43,7 +43,7 @@ async function runTests() {
   }
 
   // Get Auth Tokens for Dummy Accounts
-  const siswaToken = await getAuthToken('09231@scolarsia.ac.id', '1g2u3r4u');
+  const siswaToken = await getAuthToken('siswa01@scolarsia.ac.id', '1s2i3w4a');
   const guruToken = await getAuthToken('guru12@scolarsia.ac.id', '1g2u3r4u');
 
   // 2. Test Greeting Detection

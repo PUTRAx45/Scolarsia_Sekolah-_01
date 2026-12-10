@@ -58,11 +58,12 @@ const DEMO_USERS = [
     uid: 'siswa_01',
     email: 'siswa01@scolarsia.ac.id',
     password: '1s2i3w4a',
-    displayName: 'Ahmad Fauzi',
+    displayName: 'Siswa Demo',
     role: 'SISWA',
     roles: ['SISWA'],
     isSuperAdmin: false,
-    nis: '2024001',
+    isDemo: true,
+    nis: '',
     noHp: '08123456786',
     grade: 10,
     className: 'X-A'
@@ -71,14 +72,15 @@ const DEMO_USERS = [
     uid: 'ortu_01',
     email: 'ortu_siswa01@scolarsia.ac.id',
     password: '1o2r3a4n5g',
-    displayName: 'Bapak Ahmad',
+    displayName: 'Orang Tua Demo',
     role: 'ORANG_TUA',
     roles: ['ORANG_TUA'],
     isSuperAdmin: false,
+    isDemo: true,
     nis: '',
-    childNis: '2024001',
+    childNis: '',
     noHp: '08123456785',
-    studentIds: ['siswa_01']
+    studentIds: []
   }
 ];
 

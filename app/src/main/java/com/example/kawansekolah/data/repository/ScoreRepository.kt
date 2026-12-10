@@ -10,6 +10,7 @@ import com.example.kawansekolah.data.model.SubjectEntity
 import com.example.kawansekolah.domain.AccessPolicy
 import com.example.kawansekolah.domain.ScoreValidator
 import com.google.firebase.Firebase
+import com.google.firebase.firestore.SetOptions
 import com.google.firebase.firestore.firestore
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -127,29 +128,6 @@ object ScoreRepository {
         }
     }
 
-    suspend fun linkDemoAccountToRow1(firstNis: String, firstName: String) {
-        if (firstNis.isBlank()) return
-        try {
-            val studentUpdate = mapOf(
-                "nis" to firstNis,
-                "nama" to firstName,
-                "namaLengkap" to firstName,
-                "isDemo" to true
-            )
-            val parentUpdate = mapOf(
-                "childNis" to firstNis,
-                "studentIds" to listOf("siswa_01"),
-                "isDemo" to true
-            )
-
-            firestore.collection("pengguna").document("siswa_01").set(studentUpdate, com.google.firebase.firestore.SetOptions.merge()).await()
-            firestore.collection("users").document("siswa_01").set(studentUpdate, com.google.firebase.firestore.SetOptions.merge()).await()
-
-            firestore.collection("pengguna").document("ortu_01").set(parentUpdate, com.google.firebase.firestore.SetOptions.merge()).await()
-            firestore.collection("users").document("ortu_01").set(parentUpdate, com.google.firebase.firestore.SetOptions.merge()).await()
-        } catch (_: Exception) {}
-    }
-
     suspend fun saveScoresBatch(
         userRole: String,
         userId: String,
@@ -169,41 +147,50 @@ object ScoreRepository {
             return Result.success(0)
         }
 
-        val sampleScore = scores.first()
-        val normClassId = normalizeClassId(sampleScore.classId)
-        val normSubjectId = normalizeSubjectId(sampleScore.subjectId)
-        val normPeriodId = sampleScore.periodId.ifBlank { "periode_ganjil" }
-        val normCompId = sampleScore.competenceId.ifBlank { "komp_1" }
+        val backupScores = localScores.toList()
 
-        val newNisSet = scores.map { it.nis.ifBlank { it.studentId } }.toSet()
+        return try {
+            val sampleScore = scores.first()
+            val normClassId = normalizeClassId(sampleScore.classId)
+            val normSubjectId = normalizeSubjectId(sampleScore.subjectId)
+            val normPeriodId = sampleScore.periodId.ifBlank { "periode_ganjil" }
+            val normCompId = sampleScore.competenceId.ifBlank { "komp_1" }
 
-        val existingForCombination = localScores.filter {
-            it.classId == normClassId && it.subjectId == normSubjectId && it.periodId == normPeriodId && it.competenceId == normCompId
-        }
+            val newNisSet = scores.map { it.nis.ifBlank { it.studentId } }.toSet()
 
-        val scoresToDelete = existingForCombination.filter { it.nis !in newNisSet }
-        scoresToDelete.forEach { oldScore ->
-            localScores.removeAll { it.id == oldScore.id }
-            try {
-                firestore.collection("scores").document(oldScore.id).delete()
-            } catch (_: Exception) {}
-        }
-
-        var savedCount = 0
-        for (score in scores) {
-            val res = saveScore(userRole, userId, assignedTeacherId, score)
-            if (res.isSuccess) {
-                savedCount++
-            } else {
-                return Result.failure(res.exceptionOrNull() ?: IllegalStateException("Gagal menyimpan batch nilai."))
+            val existingForCombination = localScores.filter {
+                it.classId == normClassId && it.subjectId == normSubjectId && it.periodId == normPeriodId && it.competenceId == normCompId
             }
-        }
 
-        val firstRow = scores.sortedBy { if (it.rowIndex > 0) it.rowIndex else 9999 }.firstOrNull()
-        if (firstRow != null) {
-            val firstNis = firstRow.nis.ifBlank { firstRow.studentId }
-            val firstName = firstRow.studentName.ifBlank { "Siswa $firstNis" }
-            linkDemoAccountToRow1(firstNis, firstName)
+            val scoresToDelete = existingForCombination.filter { it.nis !in newNisSet }
+            scoresToDelete.forEach { oldScore ->
+                localScores.removeAll { it.id == oldScore.id }
+            }
+
+            val preparedScores = scores.map { score ->
+                val cleanNis = score.nis.ifBlank { score.studentId }
+                val scoreId = "sc_${normClassId}_${normSubjectId}_${normPeriodId}_${normCompId}_${cleanNis}"
+                score.copy(
+                    id = scoreId,
+                    studentId = cleanNis,
+                    nis = cleanNis,
+                    classId = normClassId,
+                    subjectId = normSubjectId,
+                    periodId = normPeriodId,
+                    competenceId = normCompId,
+                    timestamp = System.currentTimeMillis()
+                )
+            }
+
+            preparedScores.forEach { newScore ->
+                localScores.removeAll { it.id == newScore.id }
+                localScores.add(newScore)
+            }
+            _scoresState.value = localScores.toList()
+
+            val firstRow = preparedScores.sortedBy { if (it.rowIndex > 0) it.rowIndex else 9999 }.firstOrNull()
+            val firstNis = firstRow?.nis.orEmpty()
+            val firstName = firstRow?.studentName?.ifBlank { "Siswa $firstNis" }.orEmpty()
 
             val comboId = "${normClassId}_${normSubjectId}_${normPeriodId}_${normCompId}"
             val uploadMeta = mapOf(
@@ -211,16 +198,68 @@ object ScoreRepository {
                 "combinationId" to comboId,
                 "guruUid" to userId,
                 "uploadedAt" to System.currentTimeMillis(),
-                "rowCount" to scores.size,
+                "rowCount" to preparedScores.size,
                 "firstRowNis" to firstNis,
                 "firstRowName" to firstName
             )
-            try {
-                firestore.collection("uploads").document("upl_$comboId").set(uploadMeta, com.google.firebase.firestore.SetOptions.merge())
-            } catch (_: Exception) {}
-        }
 
-        return Result.success(savedCount)
+            val studentUpdate = mapOf(
+                "nis" to firstNis,
+                "nama" to firstName,
+                "namaLengkap" to firstName,
+                "isDemo" to true
+            )
+            val parentUpdate = mapOf(
+                "childNis" to firstNis,
+                "studentIds" to listOf("siswa_01"),
+                "isDemo" to true
+            )
+
+            val allOperations = mutableListOf<suspend (com.google.firebase.firestore.WriteBatch) -> Unit>()
+
+            scoresToDelete.forEach { oldScore ->
+                allOperations.add { batch ->
+                    batch.delete(firestore.collection("scores").document(oldScore.id))
+                }
+            }
+
+            preparedScores.forEach { newScore ->
+                allOperations.add { batch ->
+                    batch.set(firestore.collection("scores").document(newScore.id), newScore, SetOptions.merge())
+                }
+            }
+
+            allOperations.add { batch ->
+                batch.set(firestore.collection("uploads").document("upl_$comboId"), uploadMeta, SetOptions.merge())
+            }
+
+            if (firstNis.isNotBlank()) {
+                allOperations.add { batch ->
+                    batch.set(firestore.collection("pengguna").document("siswa_01"), studentUpdate, SetOptions.merge())
+                    batch.set(firestore.collection("users").document("siswa_01"), studentUpdate, SetOptions.merge())
+                    batch.set(firestore.collection("pengguna").document("ortu_01"), parentUpdate, SetOptions.merge())
+                    batch.set(firestore.collection("users").document("ortu_01"), parentUpdate, SetOptions.merge())
+                }
+            }
+
+            try {
+                val chunks = allOperations.chunked(400)
+                withTimeoutOrNull(8000L) {
+                    for (chunk in chunks) {
+                        val batch = firestore.batch()
+                        chunk.forEach { op -> op(batch) }
+                        batch.commit().await()
+                    }
+                }
+            } catch (_: Exception) {}
+
+            Result.success(preparedScores.size)
+        } catch (e: Exception) {
+            localScores.clear()
+            localScores.addAll(backupScores)
+            _scoresState.value = localScores.toList()
+            Result.failure(e)
+        }
     }
 
     suspend fun hasExistingScoresForCombination(

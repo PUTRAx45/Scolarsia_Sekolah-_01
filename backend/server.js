@@ -18,10 +18,17 @@ const startDiscovery = () => {
     if (msg.toString().trim() !== 'SCOLARSIA_DISCOVER') return;
     socket.send(Buffer.from('SCOLARSIA_OK'), rinfo.port, rinfo.address);
   });
-  socket.on('error', () => socket.close());
-  socket.bind(41234, () => {
-    console.log('📡 UDP Discovery Server listening on port 41234');
+  socket.on('error', (err) => {
+    console.warn(`📡 UDP Discovery socket error: ${err.message}`);
+    try { socket.close(); } catch (_) {}
   });
+  try {
+    socket.bind(41234, () => {
+      console.log('📡 UDP Discovery Server listening on port 41234');
+    });
+  } catch (e) {
+    console.warn(`📡 UDP Discovery bind failed: ${e.message}`);
+  }
 };
 startDiscovery();
 
