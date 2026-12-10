@@ -1,0 +1,39 @@
+#!/bin/sh
+
+if [ "$SCOLARSIA_UNLOCK" = "1" ]; then
+    echo "⚠️ SCOLARSIA_UNLOCK=1 terdeteksi. Mengizinkan commit pada file terkunci."
+    exit 0
+fi
+
+FROZEN_FILE="FROZEN_FILES.txt"
+
+if [ ! -f "$FROZEN_FILE" ]; then
+    exit 0
+fi
+
+LOCKED_MODIFIED=""
+
+git diff --cached --name-only --no-renames | while IFS= read -r staged || [ -n "$staged" ]; do
+    CLEAN_STAGED=$(echo "$staged" | tr -d '\r')
+    if [ -n "$CLEAN_STAGED" ]; then
+        while IFS= read -r frozen || [ -n "$frozen" ]; do
+            CLEAN_FROZEN=$(echo "$frozen" | tr -d '\r' | xargs)
+            if [ -n "$CLEAN_FROZEN" ] && [ "$CLEAN_STAGED" = "$CLEAN_FROZEN" ]; then
+                echo " - $CLEAN_STAGED" >> .git/LOCKED_FOUND.tmp
+            fi
+        done < "$FROZEN_FILE"
+    fi
+done
+
+if [ -f .git/LOCKED_FOUND.tmp ]; then
+    LOCKED_MODIFIED=$(cat .git/LOCKED_FOUND.tmp)
+    rm -f .git/LOCKED_FOUND.tmp
+    echo "❌ COMMIT DITOLAK!"
+    echo "File terkunci berubah:$LOCKED_MODIFIED"
+    echo ""
+    echo "Butuh persetujuan Putra."
+    echo "Gunakan 'SCOLARSIA_UNLOCK=1 git commit' jika perubahan telah disetujui."
+    exit 1
+fi
+
+exit 0
