@@ -4,6 +4,25 @@
 
 ---
 
+## 🚀 Catatan Rilis & Arsitektur Terkini (Scolarsia v2.1.0 - Terkini)
+
+> [!IMPORTANT]
+> **Pembaruan Sistem v2.1.0:** Seluruh komponen data akademik, parser CSV, analitik AI, serta aturan keamanan Firestore Rules telah diselaraskan penuh tanpa data buatan (*Zero Dummy Data*). Data aplikasi selalu mencerminkan berkas CSV fisik terbaru yang diunggah oleh Guru.
+
+### 📌 Ringkasan Perubahan per Bagian Aplikasi
+
+| Bagian Aplikasi / Modul | Deskripsi Fitur & Perubahan Terkini |
+| :--- | :--- |
+| **Parser CSV Unggah Nilai** | Mendeteksi otomatis header format rekap lengkap (`nim,nama,tugas,uts,uas,nilai_akhir,grade`) maupun format standar. Menyimpan komponen nilai, `grade`, dan urutan baris `rowIndex`. Menampilkan ringkasan presisi: *"15 baris dibaca, 15 berhasil disimpan, 0 error"*. |
+| **Penggantian Daftar Atomik (Batch)** | Mengunggah ulang CSV pada kombinasi yang sama secara otomatis menghapus dokumen siswa lama yang tidak ada di file baru via `firestore.batch()`, mencatat metadata di koleksi `uploads`, serta menampilkan kartu konfirmasi in-screen sebelum menimpa. |
+| **Penautan Akun Demo (Baris 1)** | Akun `siswa01` dan `ortu_siswa01` secara dinamis terhubung ke siswa pada **baris ke-1 CSV (`rowIndex 1`)**. Tampilan nama di aplikasi dibaca riil dari Firestore. Jika belum ada unggahan, tampil sebagai *"Siswa Demo"* / *"Orang Tua Demo"* dengan empty state *"Nilai belum diunggah oleh guru"*. |
+| **AI Auto-Insight & AI Chat** | Kalkulasi statistik (rata-rata, terendah, tertinggi) dihitung 100% di Kotlin. AI menggunakan kontrak token `[NIS:xxx]` dan `AiResponseValidator` untuk mencegah halusinasi nama fiktif. AI Chat siswa/ortu membalas langsung tanpa panggilan AI jika nilai belum diunggah. |
+| **Auto Host Resolver & Probing** | Sistem probing otomatis mendeteksi koneksi USB ADB (`127.0.0.1`), Emulator (`10.0.2.2`), Wi-Fi LAN IP, dan UDP Discovery (`port 41234`). Dialog *Konfigurasi Alamat Server* dilengkapi tombol *"Perbaiki otomatis"* & chip tombol pintas. |
+| **Keamanan Rilis vs Debug** | Atribut `usesCleartextTraffic` & penemuan UDP ditiadakan dari build Rilis (`network_security_config.xml` Rilis melarang HTTP `false`). Cleartext HTTP hanya diizinkan khusus build Debug. |
+| **Firestore Security Rules** | Hak akses `scores` & `nilai` diperketat: `isAssignedSubjectTeacher(classId, subjectId)` memvalidasi kelas & mapel guru. Wali kelas berhak `read` perwaliannya (dilarang `write`). Siswa & Orang Tua dikunci hanya untuk NIS miliknya / anaknya. |
+
+---
+
 ## 🌟 Fitur Utama
 
 - **Multi-Role Access Control (13 Modul Admin & Akses Berbasis Peran Strict):**
@@ -109,6 +128,7 @@ scolarsia.autostart=false
    - `buka-firewall.bat` : Membuka izin port di Windows Firewall (Jalankan sebagai Admin).
    - `tampil-ip.bat` : Menampilkan alamat IP Wi-Fi laptop dan MAC Address.
    - `siapkan-lokal.bat` : Memulai seluruh layanan lokal secara otomatis (dipanggil Gradle Task Hook).
+   - `perbaiki-koneksi.bat` : Menjalankan port forwarding ADB & menampilkan status port secara berwarna.
    - `start-all.bat` : Pemicu manual penyalaan otomatis ekosistem layanan lokal.
    - `cek-status.bat` : Memeriksa status container Docker dan kesehatan API (`/health`).
    - `stop-all.bat` : Menghentikan layanan backend Node.js dan container Firebase Emulator.
@@ -190,8 +210,10 @@ Scolarsia_Sekolah-_01/
 │           │   ├── demo/                     # DemoAccounts.kt (Sumber Kebenaran Akun)
 │           │   ├── domain/                   # Business Logic & Guard
 │           │   │   ├── AccessPolicy.kt       # Kebijakan Izin Fitur Akademik
+│           │   │   ├── AiFailure.kt          # Pemetaan Galat AI Terstruktur
+│           │   │   ├── HostCandidates.kt     # Probing & Resolver Host Otomatis
 │           │   │   ├── RouteGuard.kt         # Matrix Pemblokir Navigasi Antar Peran
-│           │   │   ├── ScoreValidator.kt     # Validasi Input Nilai Sub-materi
+│           │   │   ├── ScoreValidator.kt     # Validasi Input & Parser CSV
 │           │   │   └── StatisticsCalculator.kt # Kalkulasi Rata-rata & Bobot Nilai
 │           │   ├── ui/                       # UI Presentation Layer (Jetpack Compose)
 │           │   │   ├── MainApp.kt            # Entry Composable & State Sesi
@@ -221,7 +243,7 @@ Scolarsia_Sekolah-_01/
 │           │       └── UserSessionManager.kt # Pengelola Sesi SharedPreferences
 │           └── res/                          # Android Resources (Drawable, Mipmap, Values, Xml)
 ├── backend/                                  # Service REST API Node.js / Express
-│   ├── server.js                             # Server Utama, Router AI (Ollama/OpenRouter)
+│   ├── server.js                             # Server Utama, Router AI (Ollama/OpenRouter), UDP Discovery
 │   ├── greeting.js                           # Detektor Salam & Penangan Kasus Sederhana
 │   ├── moderation.js                         # Filter Moderasi Konten AI
 │   ├── badwords.json                         # Kamus Kata Terlarang Moderasi
@@ -240,6 +262,7 @@ Scolarsia_Sekolah-_01/
 ├── buka-firewall.bat                         # Membuka Port Firewall (3000, 8081, 9099, 4000)
 ├── tampil-ip.bat                             # Menampilkan IP Wi-Fi Laptop & MAC Address
 ├── siapkan-lokal.bat                         # Otomasi Penyiapan Layanan Lokal (Gradle Hook)
+├── perbaiki-koneksi.bat                      # Port Forwarding ADB & Penampil Ringkasan Port
 ├── start-all.bat                             # Pemicu Penyalaan Seluruh Ekosistem Lokal
 ├── cek-status.bat                            # Mengecek Status Docker Container & API Health
 ├── stop-all.bat                              # Menghentikan Layanan Backend & Container
