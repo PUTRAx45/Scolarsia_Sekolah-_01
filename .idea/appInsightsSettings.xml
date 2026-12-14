@@ -9,9 +9,9 @@
             <InsightsFilterSettings>
               <option name="connection">
                 <ConnectionSetting>
-                  <option name="appId" value="com.example.kawansekolah" />
-                  <option name="mobileSdkAppId" value="1:322078587706:android:db6d9e889ee3e75c5f6e03" />
-                  <option name="projectId" value="demo-kawansekolah" />
+                  <option name="appId" value="com.example.kawansekolah.cloud" />
+                  <option name="mobileSdkAppId" value="1:322078587706:android:8b57b01ee6a761bc5f6e03" />
+                  <option name="projectId" value="kawansekolahai" />
                   <option name="projectNumber" value="322078587706" />
                 </ConnectionSetting>
               </option>

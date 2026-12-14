@@ -193,14 +193,28 @@ object ScoreRepository {
             val firstName = firstRow?.studentName?.ifBlank { "Siswa $firstNis" }.orEmpty()
 
             val comboId = "${normClassId}_${normSubjectId}_${normPeriodId}_${normCompId}"
+            val studentListForUpload = preparedScores.map { score ->
+                mapOf(
+                    "nis" to score.nis.ifBlank { score.studentId },
+                    "nama" to score.studentName,
+                    "rowIndex" to score.rowIndex
+                )
+            }
+
             val uploadMeta = mapOf(
                 "id" to "upl_$comboId",
                 "combinationId" to comboId,
+                "classId" to normClassId,
+                "subjectId" to normSubjectId,
+                "periodId" to normPeriodId,
+                "competenceId" to normCompId,
                 "guruUid" to userId,
+                "teacherUid" to userId,
                 "uploadedAt" to System.currentTimeMillis(),
                 "rowCount" to preparedScores.size,
                 "firstRowNis" to firstNis,
-                "firstRowName" to firstName
+                "firstRowName" to firstName,
+                "students" to studentListForUpload
             )
 
             val studentUpdate = mapOf(
@@ -236,9 +250,7 @@ object ScoreRepository {
             if (firstNis.isNotBlank()) {
                 allOperations.add { batch ->
                     batch.set(firestore.collection("pengguna").document("siswa_01"), studentUpdate, SetOptions.merge())
-                    batch.set(firestore.collection("users").document("siswa_01"), studentUpdate, SetOptions.merge())
                     batch.set(firestore.collection("pengguna").document("ortu_01"), parentUpdate, SetOptions.merge())
-                    batch.set(firestore.collection("users").document("ortu_01"), parentUpdate, SetOptions.merge())
                 }
             }
 
@@ -462,5 +474,65 @@ object ScoreRepository {
             Periode("periode_ganjil", "Semester Ganjil 2026/2027", "Ganjil", "2026/2027"),
             Periode("periode_genap", "Semester Genap 2026/2027", "Genap", "2026/2027")
         )
+    }
+
+    suspend fun getAllUploads(): List<com.example.kawansekolah.data.model.UploadItem> {
+        return try {
+            val snapshot = withTimeoutOrNull(2000L) {
+                firestore.collection("uploads").get().await()
+            }
+            snapshot?.documents?.mapNotNull { doc ->
+                val classId = doc.getString("classId").orEmpty()
+                val subjectId = doc.getString("subjectId").orEmpty()
+                val periodId = doc.getString("periodId").orEmpty()
+                val competenceId = doc.getString("competenceId").orEmpty()
+                val rowCount = doc.getLong("rowCount")?.toInt() ?: 0
+                val teacherUid = doc.getString("teacherUid") ?: doc.getString("guruUid").orEmpty()
+                val uploadedAt = doc.getLong("uploadedAt") ?: 0L
+                @Suppress("UNCHECKED_CAST")
+                val studentsList = doc.get("students") as? List<Map<String, Any>> ?: emptyList()
+                com.example.kawansekolah.data.model.UploadItem(
+                    id = doc.id,
+                    classId = classId,
+                    subjectId = subjectId,
+                    periodId = periodId,
+                    competenceId = competenceId,
+                    rowCount = rowCount,
+                    teacherUid = teacherUid,
+                    uploadedAt = uploadedAt,
+                    students = studentsList
+                )
+            } ?: emptyList()
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    suspend fun getStudentsFromUploads(classIdFilter: String = ""): List<com.example.kawansekolah.data.model.StudentUploadItem> {
+        val uploads = getAllUploads()
+        val result = mutableListOf<com.example.kawansekolah.data.model.StudentUploadItem>()
+        val seenNis = mutableSetOf<String>()
+
+        uploads.forEach { upload ->
+            if (classIdFilter.isBlank() || normalizeClassId(upload.classId) == normalizeClassId(classIdFilter)) {
+                upload.students.forEach { sMap ->
+                    val nis = sMap["nis"]?.toString().orEmpty()
+                    val name = sMap["nama"]?.toString().orEmpty()
+                    val rowIndex = (sMap["rowIndex"] as? Number)?.toInt() ?: 0
+                    if (nis.isNotBlank() && seenNis.add(nis)) {
+                        result.add(
+                            com.example.kawansekolah.data.model.StudentUploadItem(
+                                nis = nis,
+                                name = name,
+                                classId = upload.classId,
+                                subjectId = upload.subjectId,
+                                rowIndex = rowIndex
+                            )
+                        )
+                    }
+                }
+            }
+        }
+        return result.sortedBy { if (it.rowIndex > 0) it.rowIndex else 9999 }
     }
 }

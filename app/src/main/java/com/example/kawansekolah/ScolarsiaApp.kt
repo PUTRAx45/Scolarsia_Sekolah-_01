@@ -17,5 +17,9 @@ class ScolarsiaApp : Application() {
         } catch (e: Exception) {
             Log.e("ScolarsiaApp", "Gagal membuat NotificationChannel: ${e.message}")
         }
+
+        if (BuildConfig.DEBUG && BuildConfig.USE_EMULATOR) {
+            FirebaseEmulatorHelper.startHostResolutionAsync(this)
+        }
     }
 }

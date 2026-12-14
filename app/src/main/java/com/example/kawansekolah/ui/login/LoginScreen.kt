@@ -187,7 +187,7 @@ fun LoginScreen(
                 fontSize = 26.sp,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onBackground,
-                modifier = if (BuildConfig.DEBUG) Modifier.clickable { showServerConfigDialog = true } else Modifier
+                modifier = if (BuildConfig.DEBUG && BuildConfig.USE_EMULATOR) Modifier.clickable { showServerConfigDialog = true } else Modifier
             )
 
             Surface(
@@ -343,7 +343,7 @@ fun LoginScreen(
                 onClick = {
                     errorMessage = ""
                     val targetHost = DevHost.getHost(context)
-                    if (DevHost.isPhysicalDevice() && targetHost.isBlank()) {
+                    if (BuildConfig.USE_EMULATOR && DevHost.isPhysicalDevice() && targetHost.isBlank()) {
                         errorMessage = "Alamat server belum diatur. Klik ikon roda gigi ⚙️ di pojok kanan atas untuk memasukkan IP Wi-Fi laptop Anda."
                         return@Button
                     }

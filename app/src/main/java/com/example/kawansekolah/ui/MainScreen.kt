@@ -33,6 +33,9 @@ import com.example.kawansekolah.ui.profil.ProfilScreen
 import com.example.kawansekolah.ui.theme.ThemeMode
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
+import com.google.firebase.firestore.firestore
+import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withTimeoutOrNull
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
@@ -339,17 +342,56 @@ fun MainScreen(
             }
 
             composable("admin_beranda") {
+                var totalSiswaState by remember { mutableIntStateOf(0) }
+                var totalGuruState by remember { mutableIntStateOf(0) }
+                var totalKelasState by remember { mutableIntStateOf(0) }
+                var totalMapelState by remember { mutableIntStateOf(0) }
+
+                LaunchedEffect(Unit) {
+                    try {
+                        val uploads = com.example.kawansekolah.data.repository.ScoreRepository.getAllUploads()
+                        val uniqueSiswa = uploads.flatMap { upl ->
+                            upl.students.mapNotNull { it["nis"]?.toString()?.ifBlank { null } }
+                        }.toSet()
+                        val uniqueKelas = uploads.map { it.classId }.filter { it.isNotBlank() }.toSet()
+                        val uniqueMapel = uploads.map { it.subjectId }.filter { it.isNotBlank() }.toSet()
+
+                        totalSiswaState = uniqueSiswa.size
+                        totalKelasState = uniqueKelas.size
+                        totalMapelState = uniqueMapel.size
+
+                        val db = Firebase.firestore
+                        val snapshot = withTimeoutOrNull(2000L) {
+                            db.collection("pengguna").get().await()
+                        }
+                        if (snapshot != null) {
+                            val teacherCount = snapshot.documents.count { doc ->
+                                val role = doc.getString("role")?.uppercase() ?: ""
+                                @Suppress("UNCHECKED_CAST")
+                                val roles = (doc.get("roles") as? List<String>)?.map { it.uppercase() } ?: emptyList()
+                                role == "GURU" || role == "WALI_KELAS" || "GURU" in roles || "WALI_KELAS" in roles
+                            }
+                            totalGuruState = teacherCount
+                        }
+                    } catch (_: Exception) {}
+                }
+
                 AdminBerandaScreen(
                     userName = userName,
                     unreadCount = unreadCount,
+                    totalSiswa = totalSiswaState,
+                    totalGuru = totalGuruState,
+                    totalKelas = totalKelasState,
+                    totalMapel = totalMapelState,
                     onNotificationClick = handleNotificationClick,
                     onNavigateToPengguna = { navController.navigate("admin_pengguna") },
-                    onNavigateToAkademik = { navController.navigate("admin_pengguna") }
+                    onNavigateToAkademik = { navController.navigate("admin_akademik") }
                 )
             }
 
             composable("admin_pengguna") {
                 com.example.kawansekolah.ui.admin.AdminPenggunaScreen(
+                    isAdminOnlyTab = true,
                     onBackClick = { navController.popBackStack() },
                     onDaftarkanAkunClick = { navController.navigate("admin_daftar_akun") },
                     onUserClick = { userName -> navController.navigate("admin_detail_akun/$userName") }
@@ -358,6 +400,7 @@ fun MainScreen(
 
             composable("admin_akademik") {
                 com.example.kawansekolah.ui.admin.AdminPenggunaScreen(
+                    isAdminOnlyTab = false,
                     onBackClick = { navController.popBackStack() },
                     onDaftarkanAkunClick = { navController.navigate("admin_daftar_akun") },
                     onUserClick = { userName -> navController.navigate("admin_detail_akun/$userName") }

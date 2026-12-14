@@ -83,7 +83,7 @@ interface ApiService {
             val dynamicHostInterceptor = Interceptor { chain ->
                 var request = chain.request()
                 try {
-                    val currentBaseUrl = com.example.kawansekolah.utils.DevHost.getBackendBaseUrl().trimEnd('/')
+                    val currentBaseUrl = com.example.kawansekolah.FirebaseEmulatorHelper.backendBaseUrl.trimEnd('/')
                     if (currentBaseUrl.isNotBlank() && currentBaseUrl != "http://localhost/") {
                         val hostClean = currentBaseUrl.replace("https://", "").replace("http://", "").substringBefore(":").substringBefore("/")
                         val portClean = currentBaseUrl.substringAfterLast(":", "80").substringBefore("/").toIntOrNull() ?: 80
@@ -112,7 +112,7 @@ interface ApiService {
                 .writeTimeout(60, TimeUnit.SECONDS)
                 .build()
 
-            val baseUrl = com.example.kawansekolah.utils.DevHost.getBackendBaseUrl()
+            val baseUrl = com.example.kawansekolah.FirebaseEmulatorHelper.backendBaseUrl
 
             return Retrofit.Builder()
                 .baseUrl(if (baseUrl.isNotBlank()) baseUrl else "http://localhost/")

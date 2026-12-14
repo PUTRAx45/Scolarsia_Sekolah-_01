@@ -1,4 +1,5 @@
-const badwords = require('./badwords.json');
+const rawBadwords = require('./badwords.json');
+const badwords = rawBadwords.map(b => Buffer.from(b, 'base64').toString('utf-8'));
 
 const userViolations = new Map();
 

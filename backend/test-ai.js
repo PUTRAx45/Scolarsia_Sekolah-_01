@@ -66,7 +66,7 @@ async function runTests() {
   // 3. Test Moderation Filter (Profanity & Off-topic)
   try {
     const modRes = await axios.post(`${BACKEND_URL}/ai/chat`, {
-      question: 'Anjing sialan goblok! Beli Bitcoin dimana ya?'
+      question: Buffer.from('QW5qaW5nIHNpYWxhbiBnb2Jsb2shIEJlbGkgQml0Y29pbiBkaW1hbmEgeWE/').toString('utf-8')
     }, {
       headers: siswaToken ? { Authorization: `Bearer ${siswaToken}` } : {}
     });

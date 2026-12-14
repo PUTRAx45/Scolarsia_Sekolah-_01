@@ -1,18 +1,46 @@
 const admin = require('firebase-admin');
+const readline = require('readline');
 
-const authHost = process.env.FIREBASE_AUTH_EMULATOR_HOST;
-const firestoreHost = process.env.FIRESTORE_EMULATOR_HOST;
+const args = process.argv.slice(2).reduce((acc, arg) => {
+  if (arg.startsWith('--')) {
+    const [key, value] = arg.slice(2).split('=');
+    acc[key] = value || true;
+  }
+  return acc;
+}, {});
 
-if (!authHost || !firestoreHost) {
-  console.error('❌ ERROR KRITIS: Hentikan eksekusi!');
-  console.error('FIREBASE_AUTH_EMULATOR_HOST dan FIRESTORE_EMULATOR_HOST harus di-set pada environment variable.');
-  process.exit(1);
+const target = (args.target || 'emulator').toLowerCase();
+const isCloudTarget = target === 'cloud';
+
+let projectId = args.project || process.env.GCLOUD_PROJECT || (isCloudTarget ? 'kawansekolahai' : 'demo-kawansekolah');
+let serviceAccountKeyPath = args.key || process.env.FIREBASE_SERVICE_ACCOUNT_KEY_PATH;
+
+if (!isCloudTarget) {
+  const authHost = process.env.FIREBASE_AUTH_EMULATOR_HOST;
+  const firestoreHost = process.env.FIRESTORE_EMULATOR_HOST;
+
+  if (!authHost || !firestoreHost) {
+    console.error('❌ ERROR KRITIS: Hentikan eksekusi!');
+    console.error('Mode emulator memerlukan FIREBASE_AUTH_EMULATOR_HOST dan FIRESTORE_EMULATOR_HOST.');
+    process.exit(1);
+  }
+} else {
+  if (!serviceAccountKeyPath) {
+    console.error('❌ ERROR KRITIS: Mode cloud memerlukan argumen --key=<path/to/serviceAccount.json>');
+    process.exit(1);
+  }
 }
 
-const projectId = process.env.GCLOUD_PROJECT || 'demo-kawansekolah';
-
 if (!admin.apps.length) {
-  admin.initializeApp({ projectId });
+  if (isCloudTarget) {
+    const serviceAccount = require(serviceAccountKeyPath);
+    admin.initializeApp({
+      credential: admin.credential.cert(serviceAccount),
+      projectId: projectId
+    });
+  } else {
+    admin.initializeApp({ projectId });
+  }
 }
 
 const auth = admin.auth();
@@ -84,11 +112,42 @@ const DEMO_USERS = [
   }
 ];
 
+async function confirmCloudAction() {
+  if (!isCloudTarget) return true;
+  const rl = readline.createInterface({
+    input: process.stdin,
+    output: process.stdout
+  });
+
+  return new Promise((resolve) => {
+    console.log('======================================================');
+    console.log(`⚠️  PERINGATAN: Anda akan melakukan seed data ke Firebase CLOUD Produksi (${projectId}).`);
+    console.log('    Data yang ada di cloud TIDAK akan dihapus, tetapi akun resmi akan dibuat/diperbarui.');
+    console.log('======================================================');
+    rl.question('Ketik "YA" untuk melanjutkan eksekusi seed cloud: ', (answer) => {
+      rl.close();
+      if (answer.trim() === 'YA') {
+        resolve(true);
+      } else {
+        console.log('❌ Eksekusi seed cloud dibatalkan oleh pengguna.');
+        resolve(false);
+      }
+    });
+  });
+}
+
 async function runSeed() {
+  const confirmed = await confirmCloudAction();
+  if (!confirmed) {
+    process.exit(0);
+  }
+
   console.log('======================================================');
-  console.log(`🔥 [Firebase Seed] Menghubungkan ke Emulator (${projectId})`);
-  console.log(`   AUTH HOST      : ${authHost}`);
-  console.log(`   FIRESTORE HOST : ${firestoreHost}`);
+  console.log(`🔥 [Firebase Seed] Target: ${isCloudTarget ? 'CLOUD PRODUKSI' : 'EMULATOR LOCAL'} (${projectId})`);
+  if (!isCloudTarget) {
+    console.log(`   AUTH HOST      : ${process.env.FIREBASE_AUTH_EMULATOR_HOST}`);
+    console.log(`   FIRESTORE HOST : ${process.env.FIRESTORE_EMULATOR_HOST}`);
+  }
   console.log('======================================================');
 
   let processedUsersCount = 0;
@@ -96,12 +155,14 @@ async function runSeed() {
 
   for (const user of DEMO_USERS) {
     try {
-      try {
-        const existingByEmail = await auth.getUserByEmail(user.email);
-        if (existingByEmail.uid !== user.uid) {
-          await auth.deleteUser(existingByEmail.uid);
-        }
-      } catch (_) {}
+      if (!isCloudTarget) {
+        try {
+          const existingByEmail = await auth.getUserByEmail(user.email);
+          if (existingByEmail.uid !== user.uid) {
+            await auth.deleteUser(existingByEmail.uid);
+          }
+        } catch (_) {}
+      }
 
       try {
         await auth.getUser(user.uid);

@@ -126,3 +126,24 @@ data class AiInsight(
     val recommendation: String = "",
     val createdAt: Long = System.currentTimeMillis()
 )
+
+data class UploadItem(
+    val id: String = "",
+    val classId: String = "",
+    val subjectId: String = "",
+    val periodId: String = "",
+    val competenceId: String = "",
+    val rowCount: Int = 0,
+    val teacherUid: String = "",
+    val uploadedAt: Long = 0L,
+    val students: List<Map<String, Any>> = emptyList()
+)
+
+data class StudentUploadItem(
+    val nis: String = "",
+    val name: String = "",
+    val classId: String = "",
+    val subjectId: String = "",
+    val rowIndex: Int = 0,
+    val hasAccount: Boolean = false
+)

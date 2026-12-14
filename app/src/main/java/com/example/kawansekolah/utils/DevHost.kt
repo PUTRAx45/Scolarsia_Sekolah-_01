@@ -165,6 +165,9 @@ object DevHost {
         if (!BuildConfig.USE_EMULATOR) {
             return BuildConfig.BASE_URL
         }
+        if (FirebaseEmulatorHelper.isEmulatorConfigured && FirebaseEmulatorHelper.configuredHost.isNotBlank()) {
+            return FirebaseEmulatorHelper.backendBaseUrl
+        }
         val host = getHost(context)
         if (host.isBlank()) {
             return "http://10.0.2.2:3000/"

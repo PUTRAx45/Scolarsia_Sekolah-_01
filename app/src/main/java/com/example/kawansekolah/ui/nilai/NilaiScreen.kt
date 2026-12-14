@@ -277,7 +277,7 @@ fun NilaiScreen(
                             )
                             Spacer(modifier = Modifier.height(8.dp))
                             Text(
-                                text = if (searchQuery.isNotBlank()) "Mata pelajaran '$searchQuery' tidak ditemukan" else "Belum ada mata pelajaran terdaftar",
+                                text = if (searchQuery.isNotBlank()) "Mata pelajaran '$searchQuery' tidak ditemukan" else "Belum ada nilai yang diunggah oleh guru.",
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 14.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant

@@ -36,6 +36,9 @@ fun InsightScreen(
 
     val isWali = AccessPolicy.isWaliKelas(userRole)
 
+    var selectedSubjectId by remember { mutableStateOf("SEMUA") }
+    var selectedSubjectName by remember { mutableStateOf("Semua Mapel") }
+
     fun fetchInsightData() {
         if (isWali) {
             isLoading = false
@@ -50,9 +53,19 @@ fun InsightScreen(
             val selectedClass = ScoreRepository.getKelasList().firstOrNull() ?: com.example.kawansekolah.data.model.Kelas("kelas_xa", "Kelas X-A", "wali_01", "SMA", 10)
             val penugasan = ScoreRepository.getPenugasanForTeacher(userId)
             val assignedTeacherId = penugasan?.teacherId ?: userId
-            val subjectId = penugasan?.subjectId ?: "subj_matematika_10"
 
-            val scores = ScoreRepository.getScoresForClass(userRole, userId, selectedClass.id, selectedClass.homeroomTeacherId)
+            val scores = if (selectedSubjectId == "SEMUA") {
+                ScoreRepository.getScoresForClass(userRole, userId, selectedClass.id, selectedClass.homeroomTeacherId)
+            } else {
+                ScoreRepository.getScoresForClassAndSubject(userRole, userId, selectedClass.id, selectedSubjectId, selectedClass.homeroomTeacherId, assignedTeacherId)
+            }
+
+            if (scores.isEmpty()) {
+                isLoading = false
+                aiInsight = null
+                errorMessage = "Belum ada data nilai yang diunggah oleh guru. Silakan unggah nilai terlebih dahulu untuk melihat AI Auto-Insight."
+                return@launch
+            }
 
             val res = InsightRepository.generateClassInsight(
                 userRole = userRole,
@@ -61,8 +74,8 @@ fun InsightScreen(
                 assignedTeacherId = assignedTeacherId,
                 studentId = userId,
                 classId = selectedClass.id,
-                subjectId = subjectId,
-                subjectName = "Matematika",
+                subjectId = selectedSubjectId,
+                subjectName = selectedSubjectName,
                 scores = scores
             )
 

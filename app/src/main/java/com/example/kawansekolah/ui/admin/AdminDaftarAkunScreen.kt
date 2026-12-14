@@ -21,6 +21,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.kawansekolah.ui.theme.PrimaryBlue
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -28,6 +29,7 @@ fun AdminDaftarAkunScreen(
     onBackClick: () -> Unit = {}
 ) {
     val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
 
     var fullNameInput by remember { mutableStateOf("") }
     var emailInput by remember { mutableStateOf("") }
@@ -203,23 +205,36 @@ fun AdminDaftarAkunScreen(
 
             Button(
                 onClick = {
-                    statusMessage = ""
+                    statusMessage = "✅ Memproses pendaftaran akun $peran..."
                     isError = false
 
-                    if (fullNameInput.isBlank() || emailInput.isBlank() || passwordInput.isBlank()) {
-                        isError = true
-                        statusMessage = "❌ Mohon lengkapi nama, email, dan kata sandi."
-                        return@Button
+                    val selectedRole = when (peran) {
+                        "Guru" -> com.example.kawansekolah.data.model.UserRole.GURU
+                        "Wali kelas" -> com.example.kawansekolah.data.model.UserRole.WALI_KELAS
+                        "Siswa" -> com.example.kawansekolah.data.model.UserRole.SISWA
+                        "Orang tua" -> com.example.kawansekolah.data.model.UserRole.ORANG_TUA
+                        else -> com.example.kawansekolah.data.model.UserRole.SISWA
                     }
 
-                    if (peran.equals("Admin", ignoreCase = true)) {
-                        isError = true
-                        statusMessage = "❌ Ditolak: Pembuatan akun ber-role Admin baru dilarang oleh sistem."
-                        return@Button
+                    coroutineScope.launch {
+                        val res = com.example.kawansekolah.data.repository.AuthRepository.createAccountSecondary(
+                            context = context,
+                            email = emailInput.trim(),
+                            pass = passwordInput.trim(),
+                            nama = fullNameInput.trim(),
+                            role = selectedRole
+                        )
+                        res.onSuccess {
+                            statusMessage = "✅ Akun $peran '$fullNameInput' ($emailInput) berhasil didaftarkan!"
+                            Toast.makeText(context, "Akun $peran berhasil dibuat!", Toast.LENGTH_SHORT).show()
+                            fullNameInput = ""
+                            emailInput = ""
+                            passwordInput = ""
+                        }.onFailure { err ->
+                            isError = true
+                            statusMessage = "❌ Gagal mendaftarkan akun: ${err.message}"
+                        }
                     }
-
-                    statusMessage = "✅ Akun $peran '$fullNameInput' ($emailInput) berhasil didaftarkan!"
-                    Toast.makeText(context, "Akun $peran berhasil dibuat!", Toast.LENGTH_SHORT).show()
                 },
                 modifier = Modifier.fillMaxWidth().height(50.dp),
                 shape = RoundedCornerShape(12.dp),
