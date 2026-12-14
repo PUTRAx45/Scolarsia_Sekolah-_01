@@ -14,6 +14,7 @@ data class CsvParseResult(
     val nilaiAkhir: Double = 0.0,
     val grade: String = "",
     val scoreType: String,
+    val subjectName: String = "",
     val isValid: Boolean,
     val errorMessage: String? = null
 )
@@ -28,6 +29,7 @@ data class ColumnMapping(
     var uasIndex: Int = -1,
     var nilaiAkhirIndex: Int = -1,
     var gradeIndex: Int = -1,
+    var subjectIndex: Int = -1,
     var isWideFormat: Boolean = false
 )
 
@@ -62,6 +64,7 @@ object ScoreValidator {
                 cleanToken.contains("uas") -> mapping.uasIndex = index
                 cleanToken.contains("nilai_akhir") || cleanToken.contains("akhir") -> mapping.nilaiAkhirIndex = index
                 cleanToken.contains("grade") -> mapping.gradeIndex = index
+                cleanToken.contains("mapel") || cleanToken.contains("subject") || cleanToken.contains("mata pelajaran") -> mapping.subjectIndex = index
                 mapping.idIndex == -1 && (cleanToken.contains("nim") || cleanToken.contains("nis") || cleanToken.contains("id") || cleanToken.contains("no") || cleanToken.contains("code")) -> mapping.idIndex = index
                 mapping.nameIndex == -1 && (cleanToken.contains("nama") || cleanToken.contains("name") || cleanToken.contains("siswa") || cleanToken.contains("murid")) -> mapping.nameIndex = index
                 mapping.scoreIndex == -1 && (cleanToken.contains("nilai") || cleanToken.contains("score") || cleanToken.contains("kuis") || cleanToken.contains("point") || cleanToken.contains("angka")) -> mapping.scoreIndex = index
@@ -153,15 +156,16 @@ object ScoreValidator {
                 return CsvParseResult(lineNumber, rowIndex, detectedId, detectedName, 0.0, scoreType = "REKAP_NILAI", isValid = false, errorMessage = "Nilai Akhir '$akhirVal' tidak valid (harus 0 - 100)")
             }
 
-            if (gradeStr.isBlank() || gradeStr !in listOf("A", "B", "C", "D", "E")) {
+            if (gradeStr.isBlank() || gradeStr !in listOf("A", "B", "C", "D")) {
                 gradeStr = when {
                     akhirVal >= 85.0 -> "A"
                     akhirVal >= 75.0 -> "B"
                     akhirVal >= 65.0 -> "C"
-                    akhirVal >= 55.0 -> "D"
-                    else -> "E"
+                    else -> "D"
                 }
             }
+
+            val detectedSubject = if (mapping.subjectIndex in tokens.indices) tokens[mapping.subjectIndex] else ""
 
             return CsvParseResult(
                 lineNumber = lineNumber,
@@ -175,6 +179,7 @@ object ScoreValidator {
                 nilaiAkhir = akhirVal,
                 grade = gradeStr,
                 scoreType = "REKAP_NILAI",
+                subjectName = detectedSubject,
                 isValid = true
             )
         } else {

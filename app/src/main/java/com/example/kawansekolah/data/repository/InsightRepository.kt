@@ -30,6 +30,13 @@ object InsightRepository {
 
         val activeScores = if (scores.isNotEmpty()) {
             scores
+        } else if (subjectId == "SEMUA" || subjectName.equals("Semua Mapel", ignoreCase = true)) {
+            ScoreRepository.getScoresForClass(
+                userRole = userRole,
+                userId = userId,
+                classId = classId,
+                classHomeroomTeacherId = classHomeroomTeacherId
+            )
         } else {
             ScoreRepository.getScoresForClassAndSubject(
                 userRole = userRole,

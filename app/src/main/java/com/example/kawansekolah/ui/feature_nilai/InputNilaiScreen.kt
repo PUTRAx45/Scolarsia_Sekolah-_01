@@ -55,7 +55,7 @@ fun InputNilaiScreen(
     val kompetensiList = remember(selectedSubject.id) { ScoreRepository.getKompetensiList(selectedSubject.id) }
     var selectedKompetensi by remember { mutableStateOf(kompetensiList.firstOrNull() ?: defaultKompetensi) }
 
-    var selectedScoreType by remember { mutableStateOf("KUIS_HARIAN") }
+    var selectedScoreType by remember { mutableStateOf("REKAP_NILAI") }
 
     var expandedClass by remember { mutableStateOf(false) }
     var expandedSubject by remember { mutableStateOf(false) }
@@ -65,9 +65,10 @@ fun InputNilaiScreen(
     var currentScores by remember { mutableStateOf<List<Score>>(emptyList()) }
     var students by remember { mutableStateOf<List<Student>>(emptyList()) }
 
-    val scoreInputs = remember {
-        mutableStateMapOf<String, String>()
-    }
+    val tugasInputs = remember { mutableStateMapOf<String, String>() }
+    val utsInputs = remember { mutableStateMapOf<String, String>() }
+    val uasInputs = remember { mutableStateMapOf<String, String>() }
+    val scoreInputs = remember { mutableStateMapOf<String, String>() }
 
     var statusMessage by remember { mutableStateOf("") }
     var isError by remember { mutableStateOf(false) }
@@ -75,7 +76,7 @@ fun InputNilaiScreen(
     val assignedTeacherId = selectedSubject.teacherId
     val canInput = AccessPolicy.canInputScore(userRole, userId, assignedTeacherId)
 
-    LaunchedEffect(selectedClass.id, selectedSubject.id) {
+    LaunchedEffect(selectedClass.id, selectedSubject.id, selectedPeriode.id, selectedKompetensi.id) {
         val fetchedScores = ScoreRepository.getScoresForClassAndSubject(
             userRole = userRole,
             userId = userId,
@@ -83,30 +84,43 @@ fun InputNilaiScreen(
             subjectId = selectedSubject.id,
             classHomeroomTeacherId = "",
             assignedTeacherId = assignedTeacherId
-        )
+        ).filter {
+            it.periodId == selectedPeriode.id &&
+            (it.competenceId.isBlank() || selectedKompetensi.id.isBlank() || it.competenceId == selectedKompetensi.id)
+        }
         currentScores = fetchedScores
 
-        val extractedStudents = fetchedScores.map { score ->
+        val sortedScores = fetchedScores.sortedBy { if (it.rowIndex > 0) it.rowIndex else 9999 }
+        val extractedStudents = sortedScores.map { score ->
             Student(
                 id = score.studentId,
                 name = score.studentName.ifBlank { "Siswa ${score.studentId}" },
-                nis = score.studentId,
+                nis = score.nis.ifBlank { score.studentId },
                 classId = score.classId
             )
         }.distinctBy { it.id }
 
         students = extractedStudents
 
+        tugasInputs.clear()
+        utsInputs.clear()
+        uasInputs.clear()
         scoreInputs.clear()
-        fetchedScores.filter { it.scoreType == selectedScoreType }.forEach { score ->
+
+        fetchedScores.forEach { score ->
+            tugasInputs[score.studentId] = score.tugas.toString()
+            utsInputs[score.studentId] = score.uts.toString()
+            uasInputs[score.studentId] = score.uas.toString()
             scoreInputs[score.studentId] = score.scoreValue.toString()
         }
     }
 
     LaunchedEffect(selectedScoreType) {
-        scoreInputs.clear()
-        currentScores.filter { it.scoreType == selectedScoreType }.forEach { score ->
-            scoreInputs[score.studentId] = score.scoreValue.toString()
+        if (selectedScoreType != "REKAP_NILAI") {
+            scoreInputs.clear()
+            currentScores.filter { it.scoreType == selectedScoreType }.forEach { score ->
+                scoreInputs[score.studentId] = score.scoreValue.toString()
+            }
         }
     }
 
@@ -268,6 +282,11 @@ fun InputNilaiScreen(
 
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             FilterChip(
+                                selected = selectedScoreType == "REKAP_NILAI",
+                                onClick = { selectedScoreType = "REKAP_NILAI" },
+                                label = { Text("Rekap Nilai") }
+                            )
+                            FilterChip(
                                 selected = selectedScoreType == "KUIS_HARIAN",
                                 onClick = { selectedScoreType = "KUIS_HARIAN" },
                                 label = { Text("Kuis Harian") }
@@ -344,34 +363,115 @@ fun InputNilaiScreen(
                 }
             } else {
                 items(students) { student ->
-                    val scoreText = scoreInputs[student.id] ?: ""
-                    val (isValid, _) = ScoreValidator.parseScoreInput(scoreText)
+                    if (selectedScoreType == "REKAP_NILAI") {
+                        val tText = tugasInputs[student.id] ?: "0"
+                        val utText = utsInputs[student.id] ?: "0"
+                        val uaText = uasInputs[student.id] ?: "0"
 
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
+                        val tVal = tText.toDoubleOrNull() ?: 0.0
+                        val utVal = utText.toDoubleOrNull() ?: 0.0
+                        val uaVal = uaText.toDoubleOrNull() ?: 0.0
+
+                        val akhir = (tVal * 0.3) + (utVal * 0.3) + (uaVal * 0.4)
+                        val roundedAkhir = Math.round(akhir * 10.0) / 10.0
+                        val calcGrade = when {
+                            roundedAkhir >= 85.0 -> "A"
+                            roundedAkhir >= 75.0 -> "B"
+                            roundedAkhir >= 65.0 -> "C"
+                            else -> "D"
+                        }
+
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(12.dp)
                         ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(student.name, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                                Text("NIS: ${student.nis}", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
+                            Column(modifier = Modifier.padding(12.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(student.name, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                                        Text("NIS: ${student.nis}", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                    Surface(
+                                        shape = RoundedCornerShape(8.dp),
+                                        color = MaterialTheme.colorScheme.primaryContainer
+                                    ) {
+                                        Text(
+                                            text = "Akhir: $roundedAkhir ($calcGrade)",
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                        )
+                                    }
+                                }
 
-                            OutlinedTextField(
-                                value = scoreText,
-                                onValueChange = { scoreInputs[student.id] = it },
-                                label = { Text("Nilai (0-100)") },
-                                isError = !isValid && scoreText.isNotBlank(),
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                modifier = Modifier.width(130.dp),
-                                singleLine = true
-                            )
+                                Spacer(modifier = Modifier.height(8.dp))
+
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    OutlinedTextField(
+                                        value = tText,
+                                        onValueChange = { tugasInputs[student.id] = it },
+                                        label = { Text("Tugas (30%)", fontSize = 10.sp) },
+                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                        modifier = Modifier.weight(1f),
+                                        singleLine = true
+                                    )
+                                    OutlinedTextField(
+                                        value = utText,
+                                        onValueChange = { utsInputs[student.id] = it },
+                                        label = { Text("UTS (30%)", fontSize = 10.sp) },
+                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                        modifier = Modifier.weight(1f),
+                                        singleLine = true
+                                    )
+                                    OutlinedTextField(
+                                        value = uaText,
+                                        onValueChange = { uasInputs[student.id] = it },
+                                        label = { Text("UAS (40%)", fontSize = 10.sp) },
+                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                        modifier = Modifier.weight(1f),
+                                        singleLine = true
+                                    )
+                                }
+                            }
+                        }
+                    } else {
+                        val scoreText = scoreInputs[student.id] ?: ""
+                        val (isValid, _) = ScoreValidator.parseScoreInput(scoreText)
+
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(student.name, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                                    Text("NIS: ${student.nis}", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+
+                                OutlinedTextField(
+                                    value = scoreText,
+                                    onValueChange = { scoreInputs[student.id] = it },
+                                    label = { Text("Nilai (0-100)") },
+                                    isError = !isValid && scoreText.isNotBlank(),
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                    modifier = Modifier.width(130.dp),
+                                    singleLine = true
+                                )
+                            }
                         }
                     }
                 }
@@ -384,25 +484,63 @@ fun InputNilaiScreen(
                             val scoresToSave = mutableListOf<Score>()
                             var hasInvalid = false
 
-                            students.forEach { std ->
-                                val txt = scoreInputs[std.id] ?: "0"
-                                val (valid, valNum) = ScoreValidator.parseScoreInput(txt)
-                                if (!valid || valNum == null) {
-                                    hasInvalid = true
-                                } else {
+                            students.forEachIndexed { idx, std ->
+                                if (selectedScoreType == "REKAP_NILAI") {
+                                    val tVal = tugasInputs[std.id]?.toDoubleOrNull() ?: 0.0
+                                    val utVal = utsInputs[std.id]?.toDoubleOrNull() ?: 0.0
+                                    val uaVal = uasInputs[std.id]?.toDoubleOrNull() ?: 0.0
+
+                                    val akhir = (tVal * 0.3) + (utVal * 0.3) + (uaVal * 0.4)
+                                    val roundedAkhir = Math.round(akhir * 10.0) / 10.0
+                                    val calcGrade = when {
+                                        roundedAkhir >= 85.0 -> "A"
+                                        roundedAkhir >= 75.0 -> "B"
+                                        roundedAkhir >= 65.0 -> "C"
+                                        else -> "D"
+                                    }
+
                                     scoresToSave.add(
                                         Score(
                                             studentId = std.id,
                                             studentName = std.name,
+                                            nis = std.nis,
                                             teacherId = userId,
                                             subjectId = selectedSubject.id,
                                             classId = selectedClass.id,
                                             competenceId = selectedKompetensi.id,
                                             periodId = selectedPeriode.id,
-                                            scoreType = selectedScoreType,
-                                            scoreValue = valNum
+                                            scoreType = "REKAP_NILAI",
+                                            scoreValue = roundedAkhir,
+                                            tugas = tVal,
+                                            uts = utVal,
+                                            uas = uaVal,
+                                            nilaiAkhir = roundedAkhir,
+                                            grade = calcGrade,
+                                            rowIndex = idx + 1
                                         )
                                     )
+                                } else {
+                                    val txt = scoreInputs[std.id] ?: "0"
+                                    val (valid, valNum) = ScoreValidator.parseScoreInput(txt)
+                                    if (!valid || valNum == null) {
+                                        hasInvalid = true
+                                    } else {
+                                        scoresToSave.add(
+                                            Score(
+                                                studentId = std.id,
+                                                studentName = std.name,
+                                                nis = std.nis,
+                                                teacherId = userId,
+                                                subjectId = selectedSubject.id,
+                                                classId = selectedClass.id,
+                                                competenceId = selectedKompetensi.id,
+                                                periodId = selectedPeriode.id,
+                                                scoreType = selectedScoreType,
+                                                scoreValue = valNum,
+                                                rowIndex = idx + 1
+                                            )
+                                        )
+                                    }
                                 }
                             }
 

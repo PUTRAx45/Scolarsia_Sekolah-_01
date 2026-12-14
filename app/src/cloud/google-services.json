@@ -1,0 +1,68 @@
+{
+  "project_info": {
+    "project_number": "322078587706",
+    "project_id": "kawansekolahai",
+    "storage_bucket": "kawansekolahai.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:322078587706:android:db6d9e889ee3e75c5f6e03",
+        "android_client_info": {
+          "package_name": "com.example.kawansekolah"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "322078587706-peqo04nprn18s8jcj4mgu7r9bflv9bho.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyARo7QjF5k-Wn6SO57V0emT9TXJIGM45wU"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "322078587706-peqo04nprn18s8jcj4mgu7r9bflv9bho.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:322078587706:android:8b57b01ee6a761bc5f6e03",
+        "android_client_info": {
+          "package_name": "com.example.kawansekolah.cloud"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "322078587706-peqo04nprn18s8jcj4mgu7r9bflv9bho.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyARo7QjF5k-Wn6SO57V0emT9TXJIGM45wU"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "322078587706-peqo04nprn18s8jcj4mgu7r9bflv9bho.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

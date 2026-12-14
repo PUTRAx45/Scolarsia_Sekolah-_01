@@ -5,7 +5,9 @@ import android.util.Log
 import com.example.kawansekolah.data.model.User
 import com.example.kawansekolah.data.model.UserRole
 import com.google.firebase.Firebase
+import com.google.firebase.FirebaseApp
 import com.google.firebase.FirebaseNetworkException
+import com.google.firebase.auth.FirebaseAuthException
 import com.google.firebase.auth.FirebaseAuthInvalidCredentialsException
 import com.google.firebase.auth.FirebaseAuthInvalidUserException
 import com.google.firebase.auth.auth
@@ -111,10 +113,11 @@ object AuthRepository {
         }
     }
 
-    private fun mapLoginError(e: Exception): String = when (e) {
-        is FirebaseAuthInvalidUserException,
-        is FirebaseAuthInvalidCredentialsException -> "Email atau kata sandi salah."
-        is FirebaseNetworkException -> "Tidak dapat terhubung ke server. Periksa WiFi dan pastikan emulator dan backend di laptop menyala."
+    private fun mapLoginError(e: Exception): String = when {
+        e is FirebaseAuthInvalidUserException || e is FirebaseAuthInvalidCredentialsException -> "Email atau kata sandi salah."
+        e is FirebaseNetworkException -> if (com.example.kawansekolah.BuildConfig.USE_EMULATOR) "Tidak dapat terhubung ke server. Periksa WiFi dan pastikan emulator dan backend di laptop menyala." else "Tidak dapat terhubung ke server. Periksa koneksi internet Anda."
+        e is FirebaseAuthException && e.errorCode == "ERROR_OPERATION_NOT_ALLOWED" -> "Metode login Email/Kata Sandi belum diaktifkan di Firebase Console."
+        e.message?.contains("operation is not allowed", ignoreCase = true) == true -> "Metode login Email/Kata Sandi belum diaktifkan di Firebase Console."
         else -> e.message ?: "Gagal masuk. Coba lagi."
     }
 
@@ -153,6 +156,69 @@ object AuthRepository {
 
         setCachedUser(user)
         return@withContext user
+    }
+
+    private fun getSecondaryAuth(context: Context): com.google.firebase.auth.FirebaseAuth {
+        val app = try {
+            FirebaseApp.getInstance("SecondaryAdminApp")
+        } catch (_: Exception) {
+            val options = FirebaseApp.getInstance().options
+            FirebaseApp.initializeApp(context.applicationContext, options, "SecondaryAdminApp")
+        }
+        return com.google.firebase.auth.FirebaseAuth.getInstance(app)
+    }
+
+    suspend fun createAccountSecondary(
+        context: Context,
+        email: String,
+        pass: String,
+        nama: String,
+        role: UserRole,
+        nis: String = "",
+        childNis: String = "",
+        noHp: String = ""
+    ): Result<User> = withContext(Dispatchers.IO) {
+        if (role == UserRole.ADMIN) {
+            return@withContext Result.failure(IllegalArgumentException("Tidak dapat membuat akun ADMIN baru lewat aplikasi."))
+        }
+        val secAuth = getSecondaryAuth(context)
+        val firestore = com.google.firebase.firestore.FirebaseFirestore.getInstance()
+
+        try {
+            val authResult = secAuth.createUserWithEmailAndPassword(email, pass).await()
+            val uid = authResult.user?.uid ?: throw IllegalStateException("Gagal mendapatkan UID untuk akun baru.")
+
+            val userDoc = mapOf(
+                "uid" to uid,
+                "email" to email,
+                "nama" to nama,
+                "namaLengkap" to nama,
+                "role" to role.name,
+                "roles" to listOf(role.name),
+                "nis" to nis,
+                "childNis" to childNis,
+                "noHp" to noHp,
+                "aktif" to true,
+                "isDemo" to false,
+                "wajibGantiSandi" to false,
+                "createdAt" to System.currentTimeMillis()
+            )
+
+            firestore.collection("pengguna").document(uid).set(userDoc).await()
+            secAuth.signOut()
+
+            val newUser = User(
+                uid = uid,
+                email = email,
+                name = nama,
+                role = role.name,
+                nis = nis
+            )
+            Result.success(newUser)
+        } catch (e: Exception) {
+            try { secAuth.signOut() } catch (_: Exception) {}
+            Result.failure(e)
+        }
     }
 
     suspend fun createStudentAccount(

@@ -7,7 +7,6 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -33,7 +32,7 @@ import com.example.kawansekolah.data.model.UserRole
 fun RoleSelectionScreen(
     allowedRoles: List<UserRole> = UserRole.entries,
     onRoleSelected: (UserRole) -> Unit,
-    onAdminClick: () -> Unit = {}
+    onAdminRegisterClick: () -> Unit = {}
 ) {
     val context = LocalContext.current
 
@@ -54,7 +53,6 @@ fun RoleSelectionScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .verticalScroll(rememberScrollState())
                 .padding(24.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
@@ -82,7 +80,7 @@ fun RoleSelectionScreen(
                 fontSize = 22.sp,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onBackground,
-                modifier = if (BuildConfig.DEBUG) Modifier.clickable { showServerConfigDialog = true } else Modifier
+                modifier = if (BuildConfig.DEBUG && BuildConfig.USE_EMULATOR) Modifier.clickable { showServerConfigDialog = true } else Modifier
             )
 
             Spacer(modifier = Modifier.height(16.dp))
@@ -155,20 +153,27 @@ fun RoleSelectionScreen(
                 )
             }
 
-            Spacer(modifier = Modifier.weight(1f))
             Spacer(modifier = Modifier.height(20.dp))
 
-            Text(
-                text = "Admin sekolah? Daftarkan sekolah",
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.primary,
+            Box(
                 modifier = Modifier
-                    .clickable { onAdminClick() }
-                    .padding(8.dp)
-            )
+                    .fillMaxWidth()
+                    .clickable {
+                        android.util.Log.d("ScolarsiaNav", "Admin link clicked inside RoleSelectionScreen!")
+                        onAdminRegisterClick()
+                    }
+                    .padding(vertical = 12.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = "Admin sekolah? Daftarkan sekolah",
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(16.dp))
         }
     }
 
@@ -180,6 +185,7 @@ fun RoleSelectionScreen(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun RoleCardItem(
     role: UserRole,
@@ -190,13 +196,12 @@ private fun RoleCardItem(
     badgeTextColor: Color,
     onClick: () -> Unit
 ) {
-    Surface(
+    Card(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-        shadowElevation = 1.dp
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
     ) {
         Row(
             modifier = Modifier

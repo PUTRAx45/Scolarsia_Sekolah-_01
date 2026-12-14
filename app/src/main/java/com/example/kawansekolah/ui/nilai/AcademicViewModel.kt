@@ -104,13 +104,21 @@ class AcademicViewModel : ViewModel() {
                         deferreds.awaitAll()
                     }
 
+                    val studentScores = com.example.kawansekolah.data.repository.ScoreRepository.getScoresForStudent(targetStudentId)
+                    val uploadedSubjectIds = studentScores.map { com.example.kawansekolah.data.repository.ScoreRepository.normalizeSubjectId(it.subjectId) }.toSet()
+
+                    val filteredForStudent = detailsList.filter { detail ->
+                        val normId = com.example.kawansekolah.data.repository.ScoreRepository.normalizeSubjectId(detail.subject.id)
+                        detail.grades.isNotEmpty() || normId in uploadedSubjectIds || detail.weightedFinalScore != null
+                    }
+
                     val currentSelectedId = SubjectSyncManager.selectedSubjectId.value
-                    val selectedDetail = detailsList.firstOrNull { it.subject.id == currentSelectedId } ?: detailsList.firstOrNull()
+                    val selectedDetail = filteredForStudent.firstOrNull { it.subject.id == currentSelectedId } ?: filteredForStudent.firstOrNull()
 
                     _uiState.value = _uiState.value.copy(
                         isLoading = false,
-                        subjects = subjectEntities,
-                        subjectDetailsList = detailsList,
+                        subjects = filteredForStudent.map { it.subject },
+                        subjectDetailsList = filteredForStudent,
                         selectedSubjectId = selectedDetail?.subject?.id,
                         selectedSubjectName = selectedDetail?.subject?.name ?: "",
                         currentSubject = selectedDetail?.subject

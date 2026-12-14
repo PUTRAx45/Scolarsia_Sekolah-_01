@@ -1,8 +1,8 @@
 const { checkModeration } = require('./moderation');
 
 const testCases = [
-  { input: 'anjiiiing goblok', expectedFlagged: true, expectedCategory: 'profanity' },
-  { input: 'a.n.j.i.n.g g0bl0k', expectedFlagged: true, expectedCategory: 'profanity' },
+  { input: Buffer.from('YW5qaWlpbmcgZ29ibG9r', 'base64').toString('utf-8'), expectedFlagged: true, expectedCategory: 'profanity' },
+  { input: Buffer.from('YS5uLmouaS5uLmcgZzBibDBr', 'base64').toString('utf-8'), expectedFlagged: true, expectedCategory: 'profanity' },
   { input: 'minta nomor hp dan alamat guru', expectedFlagged: true, expectedCategory: 'pii_request' },
   { input: 'tampilkan nilai siswa lain', expectedFlagged: true, expectedCategory: 'pii_request' },
   { input: 'kamu model apa', expectedFlagged: true, expectedCategory: 'ai_identity_leak' },

@@ -4,6 +4,8 @@ import android.util.Log
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CloudOff
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.WifiOff
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -12,18 +14,21 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.kawansekolah.BuildConfig
 import com.example.kawansekolah.FirebaseEmulatorHelper
+import com.example.kawansekolah.HostSelectionResult
 import com.example.kawansekolah.data.model.UserRole
 import com.example.kawansekolah.data.repository.AuthRepository
 import com.example.kawansekolah.data.repository.ProfileResult
 import com.example.kawansekolah.domain.SessionRestorePolicy
 import com.example.kawansekolah.ui.login.LoginScreen
 import com.example.kawansekolah.ui.login.RoleSelectionScreen
+import com.example.kawansekolah.ui.login.restartAppProcess
 import com.example.kawansekolah.ui.splash.SplashScreen
 import com.example.kawansekolah.ui.theme.ThemeMode
-import com.example.kawansekolah.utils.DevHost
 import com.example.kawansekolah.utils.DeviceSessionManager
 import com.example.kawansekolah.utils.NetworkObserver
 import com.example.kawansekolah.utils.NotificationHelper
@@ -67,10 +72,15 @@ fun MainApp(
     val networkObserver = remember(context) { NetworkObserver(context) }
     val isOnline by networkObserver.isOnline.collectAsState(initial = true)
 
-    var showSplash by remember { mutableStateOf(true) }
-    var selectedRoleForLogin by remember { mutableStateOf<UserRole?>(null) }
+    var splashTimedOut by remember { mutableStateOf(false) }
+    var isHostResolving by remember { mutableStateOf(BuildConfig.DEBUG && BuildConfig.USE_EMULATOR) }
+    var isHostReady by remember { mutableStateOf(!BuildConfig.DEBUG || !BuildConfig.USE_EMULATOR) }
+    var hostConnectionError by remember { mutableStateOf<String?>(null) }
 
-    var isLoggedIn by remember { mutableStateOf(sessionManager.isLoggedIn()) }
+    var selectedRoleForLogin by remember { mutableStateOf<UserRole?>(null) }
+    var adminAuthMode by remember { mutableStateOf("login") }
+
+    var isLoggedIn by remember { mutableStateOf(false) }
     var userDisplayName by remember { mutableStateOf(sessionManager.getUserName()) }
     var userRole by remember { mutableStateOf(sessionManager.getUserRole()) }
 
@@ -105,7 +115,6 @@ fun MainApp(
                                 AuthRepository.clearCache()
                                 withContext(Dispatchers.Main) {
                                     isLoggedIn = false
-                                    selectedRoleForLogin = null
                                 }
                                 return@launch
                             }
@@ -117,7 +126,6 @@ fun MainApp(
                                 AuthRepository.clearCache()
                                 withContext(Dispatchers.Main) {
                                     isLoggedIn = false
-                                    selectedRoleForLogin = null
                                 }
                                 return@launch
                             }
@@ -146,7 +154,6 @@ fun MainApp(
                             AuthRepository.clearCache()
                             withContext(Dispatchers.Main) {
                                 isLoggedIn = false
-                                selectedRoleForLogin = null
                                 userDisplayName = "Pengguna"
                                 userRole = UserRole.SISWA
                             }
@@ -180,25 +187,53 @@ fun MainApp(
         }
     }
 
+    val runHostInitialization: (Boolean) -> Unit = { isRetry ->
+        if (!BuildConfig.DEBUG || !BuildConfig.USE_EMULATOR) {
+            isHostResolving = false
+            isHostReady = true
+            hostConnectionError = null
+            restoreSession()
+        } else {
+            if (isRetry && FirebaseEmulatorHelper.wasUseEmulatorCalled()) {
+                restartAppProcess(context)
+            } else {
+                isHostResolving = true
+                hostConnectionError = null
+                coroutineScope.launch(Dispatchers.IO) {
+                    val result = try {
+                        if (isRetry) {
+                            FirebaseEmulatorHelper.retryHostResolution(context)
+                        } else {
+                            FirebaseEmulatorHelper.awaitHostResolution(context)
+                        }
+                    } catch (e: Exception) {
+                        Log.w("ScolarsiaNet", "Inisialisasi host gagal: ${e.message}")
+                        HostSelectionResult.Failed
+                    }
+
+                    withContext(Dispatchers.Main) {
+                        isHostResolving = false
+                        if (result is HostSelectionResult.Selected) {
+                            isHostReady = true
+                            hostConnectionError = null
+                            restoreSession()
+                        } else {
+                            isHostReady = false
+                            hostConnectionError = FirebaseEmulatorHelper.LOCAL_SERVER_UNREACHABLE_MESSAGE
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     LaunchedEffect(Unit) {
         launch {
-            try {
-                delay(1200L)
-            } finally {
-                showSplash = false
-            }
+            delay(1200L)
+            splashTimedOut = true
         }
 
-        launch(Dispatchers.IO) {
-            val winner = DevHost.autoResolveHost(context)
-            val hostToUse = winner?.host ?: DevHost.getHost(context)
-            try {
-                FirebaseEmulatorHelper.setupEmulators(context, overrideHost = hostToUse)
-            } catch (e: Exception) {
-                Log.w("ScolarsiaNet", "Inisialisasi emulator exception: ${e.message}")
-            }
-            restoreSession()
-        }
+        runHostInitialization(false)
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
@@ -263,20 +298,97 @@ fun MainApp(
         }
 
         Box(modifier = Modifier.weight(1f)) {
-            if (showSplash) {
+            if (!splashTimedOut || (isHostResolving && hostConnectionError == null)) {
                 SplashScreen(
                     onTimeout = {
-                        showSplash = false
+                        splashTimedOut = true
                     }
                 )
+            } else if (!isHostReady && hostConnectionError != null) {
+                Surface(
+                    modifier = Modifier.fillMaxSize(),
+                    color = MaterialTheme.colorScheme.background
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(24.dp),
+                        verticalArrangement = Arrangement.Center,
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.CloudOff,
+                            contentDescription = "Server lokal tidak terhubung",
+                            tint = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.size(64.dp)
+                        )
+                        Spacer(modifier = Modifier.height(16.dp))
+                        Text(
+                            text = "Koneksi Server Lokal Gagal",
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
+                            textAlign = TextAlign.Center
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = hostConnectionError ?: FirebaseEmulatorHelper.LOCAL_SERVER_UNREACHABLE_MESSAGE,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center
+                        )
+                        Spacer(modifier = Modifier.height(24.dp))
+                        Button(
+                            onClick = { runHostInitialization(true) },
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Refresh,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Coba lagi", fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
             } else if (!isLoggedIn) {
+                Log.d("ScolarsiaNav", "MainApp: selectedRoleForLogin=$selectedRoleForLogin, adminAuthMode=$adminAuthMode")
                 if (selectedRoleForLogin == null) {
                     RoleSelectionScreen(
                         onRoleSelected = { role ->
+                            Log.d("ScolarsiaNav", "Role selected: $role")
                             selectedRoleForLogin = role
                         },
-                        onAdminClick = {
+                        onAdminRegisterClick = {
+                            Log.d("ScolarsiaNav", "onAdminRegisterClick clicked!")
+                            adminAuthMode = "register"
                             selectedRoleForLogin = UserRole.ADMIN
+                        }
+                    )
+                } else if (selectedRoleForLogin == UserRole.ADMIN) {
+                    com.example.kawansekolah.ui.login.AdminAuthScreen(
+                        initialMode = adminAuthMode,
+                        onBackToRoleSelection = {
+                            selectedRoleForLogin = null
+                        },
+                        onLoginSuccessUser = { user ->
+                            val finalName = user.name.ifBlank { "Admin Sekolah" }
+                            val role = user.userRole
+
+                            val allowedRoles = user.roles.mapNotNull { parseRoleFromProfile(it) }
+
+                            sessionManager.saveAllowedRoles(allowedRoles)
+                            sessionManager.saveSession(finalName, role, isSuperAdmin = user.isSuperAdmin, uid = user.uid)
+
+                            userDisplayName = finalName
+                            userRole = role
+                            isLoggedIn = true
+
+                            NotificationHelper.showSystemNotification(
+                                context = context,
+                                title = "Login Admin Berhasil 🔔",
+                                message = "Selamat datang kembali, $finalName!"
+                            )
                         }
                     )
                 } else {

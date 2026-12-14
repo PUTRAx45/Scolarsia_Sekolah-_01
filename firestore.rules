@@ -35,12 +35,9 @@ service cloud.firestore {
     }
 
     function isAssignedSubjectTeacher(classId, subjectId) {
-      return isTeacher() && (
-        getUserData().teacherId == request.auth.uid ||
-        request.auth.uid in getUserData().classesTaught ||
-        classId in getUserData().classesTaught ||
-        getUserData().className == classId
-      );
+      return isTeacher() &&
+        (classId in getUserData().classesTaught || getUserData().className == classId || getUserData().teacherId == request.auth.uid) &&
+        (getUserData().assignedSubjects == null || getUserData().assignedSubjects.size() == 0 || subjectId in getUserData().assignedSubjects);
     }
 
     function isClassHomeroom(classId) {
@@ -50,6 +47,12 @@ service cloud.firestore {
       );
     }
 
+    function isTeacherDemoUpdate() {
+      return isTeacher() &&
+        resource.data.isDemo == true &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['nis', 'nama', 'childNis', 'studentIds']);
+    }
+
     match /sekolah/{sekolahId} {
       allow read: if isSignedIn();
       allow write: if isAdmin();
@@ -57,15 +60,22 @@ service cloud.firestore {
 
     match /pengguna/{userUid} {
       allow read: if isSignedIn() && (request.auth.uid == userUid || isTeacher() || isHomeroomTeacher() || isAdmin());
-      allow create: if isSignedIn();
-      allow update: if isSignedIn() && (request.auth.uid == userUid || isAdmin());
+      allow create: if isSignedIn() && (
+        request.auth.uid == userUid ||
+        (isAdmin() && request.resource.data.role != 'ADMIN' && !('ADMIN' in request.resource.data.roles))
+      );
+      allow update: if isSignedIn() && (
+        request.auth.uid == userUid ||
+        (isAdmin() && request.resource.data.role != 'ADMIN' && !('ADMIN' in request.resource.data.roles)) ||
+        isTeacherDemoUpdate()
+      );
       allow delete: if isAdmin();
     }
 
     match /users/{userId} {
       allow read: if isSignedIn() && (request.auth.uid == userId || isTeacher() || isHomeroomTeacher() || isAdmin());
       allow create: if isSignedIn();
-      allow update: if isSignedIn() && (request.auth.uid == userId || isAdmin());
+      allow update: if isSignedIn() && (request.auth.uid == userId || isAdmin() || isTeacherDemoUpdate());
       allow delete: if isAdmin();
     }
 
@@ -87,7 +97,7 @@ service cloud.firestore {
         (isParent() && (resource.data.nis == getUserData().childNis || resource.data.studentId == getUserData().childNis || resource.data.nis in getUserData().studentIds || resource.data.studentId in getUserData().studentIds))
       );
       allow create, update: if isSignedIn() && isTeacher() && isAssignedSubjectTeacher(request.resource.data.classId, request.resource.data.subjectId);
-      allow delete: if isSignedIn() && isTeacher();
+      allow delete: if isSignedIn() && isTeacher() && isAssignedSubjectTeacher(resource.data.classId, resource.data.subjectId);
     }
 
     match /nilai/{nilaiId} {
@@ -108,6 +118,18 @@ service cloud.firestore {
         (isParent() && (resource.data.nis == getUserData().childNis || resource.data.studentId == getUserData().childNis || resource.data.nis in getUserData().studentIds || resource.data.studentId in getUserData().studentIds))
       );
       allow write: if isSignedIn() && isTeacher();
+    }
+
+    match /uploads/{uploadId} {
+      allow read: if isSignedIn();
+      allow create, update, delete: if isSignedIn() && isTeacher();
+    }
+
+    match /pendaftaranSekolah/{uid} {
+      allow create: if isSignedIn() && request.auth.uid == uid &&
+        request.resource.data.status == 'pending';
+      allow read: if isSignedIn() && (request.auth.uid == uid || isAdmin());
+      allow update, delete: if isAdmin();
     }
 
     match /notifikasi/{id} { allow read, write: if isSignedIn(); }
