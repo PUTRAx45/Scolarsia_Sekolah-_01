@@ -1,32 +1,31 @@
 package com.example.kawansekolah.ui.admin
 
 import android.widget.Toast
-import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.kawansekolah.data.model.UserRole
+import com.example.kawansekolah.data.repository.AuthRepository
 import com.example.kawansekolah.ui.theme.PrimaryBlue
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AdminDaftarAkunScreen(
-    onBackClick: () -> Unit = {}
+    onBackClick: () -> Unit = {},
+    onNavigateToImporCsv: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
@@ -38,30 +37,26 @@ fun AdminDaftarAkunScreen(
     var peran by remember { mutableStateOf("Siswa") }
     var expanded by remember { mutableStateOf(false) }
 
+    var searchQueryChild by remember { mutableStateOf("") }
+
     var statusMessage by remember { mutableStateOf("") }
     var isError by remember { mutableStateOf(false) }
 
     val roleOptions = listOf("Guru", "Wali kelas", "Siswa", "Orang tua")
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-            .statusBarsPadding()
-            .navigationBarsPadding()
-    ) {
-        TopAppBar(
-            title = { Text("Daftarkan akun", fontWeight = FontWeight.Bold, fontSize = 18.sp) },
-            navigationIcon = {
-                IconButton(onClick = onBackClick) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Kembali")
-                }
-            }
-        )
-
+    Scaffold(
+        topBar = {
+            AdminTopBar(
+                title = "Daftarkan akun",
+                onBackClick = onBackClick
+            )
+        },
+        containerColor = MaterialTheme.colorScheme.background
+    ) { innerPadding ->
         Column(
             modifier = Modifier
-                .weight(1f)
+                .fillMaxSize()
+                .padding(innerPadding)
                 .verticalScroll(rememberScrollState())
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
@@ -71,7 +66,7 @@ fun AdminDaftarAkunScreen(
                 onValueChange = { fullNameInput = it },
                 modifier = Modifier.fillMaxWidth(),
                 label = { Text("Nama lengkap") },
-                placeholder = { Text("Budi Santoso") },
+                placeholder = { Text("Contoh: Nama lengkap") },
                 singleLine = true,
                 shape = RoundedCornerShape(12.dp)
             )
@@ -81,7 +76,7 @@ fun AdminDaftarAkunScreen(
                 onValueChange = { emailInput = it },
                 modifier = Modifier.fillMaxWidth(),
                 label = { Text("Email / username") },
-                placeholder = { Text("nama@scolarsia.sch.id") },
+                placeholder = { Text("Contoh: nama@sekolah.sch.id") },
                 singleLine = true,
                 shape = RoundedCornerShape(12.dp)
             )
@@ -104,11 +99,13 @@ fun AdminDaftarAkunScreen(
                     value = peran,
                     onValueChange = {},
                     readOnly = true,
-                    label = { Text("Peran pengguna (Admin Dilarang)") },
+                    label = { Text("Peran pengguna") },
                     trailingIcon = {
                         ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded)
                     },
-                    modifier = Modifier.fillMaxWidth().menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable, true),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable, true),
                     shape = RoundedCornerShape(12.dp)
                 )
                 ExposedDropdownMenu(
@@ -128,61 +125,55 @@ fun AdminDaftarAkunScreen(
             }
 
             if (peran == "Orang tua") {
-                Text("Hubungkan ke anak", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                Text(
+                    text = "Hubungkan ke anak",
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 14.sp,
+                    color = MaterialTheme.colorScheme.onBackground
+                )
 
                 OutlinedTextField(
-                    value = "",
-                    onValueChange = { },
+                    value = searchQueryChild,
+                    onValueChange = { searchQueryChild = it },
                     modifier = Modifier.fillMaxWidth(),
                     placeholder = { Text("Cari nama atau NIS siswa", fontSize = 14.sp) },
-                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Default.Search,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    },
                     singleLine = true,
                     shape = RoundedCornerShape(12.dp)
                 )
 
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.colorScheme.surface,
-                    border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF10B981))
-                ) {
-                    Row(
-                        modifier = Modifier.padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(40.dp)
-                                .clip(CircleShape)
-                                .background(Color(0xFFEFF6FF)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text("AP", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = PrimaryBlue)
-                        }
-
-                        Spacer(modifier = Modifier.width(12.dp))
-
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("Andi Pratama", fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                            Text("NIS 09231 • IX A", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-
-                        Text("Terhubung", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFF10B981))
-                    }
-                }
-            } else {
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                ) {
-                    Text(
-                        text = "Catatan: Pembuatan akun ber-role Admin baru dilarang oleh sistem. Pengguna wajib mengubah kata sandi saat pertama kali masuk.",
-                        fontSize = 11.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(16.dp)
+                if (searchQueryChild.isNotBlank()) {
+                    AdminEmptyState(
+                        title = "Siswa tidak ditemukan",
+                        subtitle = "Tidak ada data siswa yang cocok dengan '$searchQueryChild'."
                     )
                 }
+            }
+
+            AdminNoteCard(
+                text = "Pengguna wajib mengubah kata sandi saat pertama kali masuk."
+            )
+
+            // Link Impor banyak akun lewat CSV
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onNavigateToImporCsv() }
+                    .padding(vertical = 4.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = "Impor banyak akun lewat CSV",
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = PrimaryBlue
+                )
             }
 
             if (statusMessage.isNotBlank()) {
@@ -201,23 +192,29 @@ fun AdminDaftarAkunScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.weight(1f))
+            Spacer(modifier = Modifier.height(8.dp))
 
             Button(
                 onClick = {
-                    statusMessage = "✅ Memproses pendaftaran akun $peran..."
+                    if (fullNameInput.isBlank() || emailInput.isBlank() || passwordInput.isBlank()) {
+                        statusMessage = "❌ Mohon isi nama, email, dan kata sandi."
+                        isError = true
+                        return@Button
+                    }
+
+                    statusMessage = "⏳ Memproses pendaftaran akun $peran..."
                     isError = false
 
                     val selectedRole = when (peran) {
-                        "Guru" -> com.example.kawansekolah.data.model.UserRole.GURU
-                        "Wali kelas" -> com.example.kawansekolah.data.model.UserRole.WALI_KELAS
-                        "Siswa" -> com.example.kawansekolah.data.model.UserRole.SISWA
-                        "Orang tua" -> com.example.kawansekolah.data.model.UserRole.ORANG_TUA
-                        else -> com.example.kawansekolah.data.model.UserRole.SISWA
+                        "Guru" -> UserRole.GURU
+                        "Wali kelas" -> UserRole.WALI_KELAS
+                        "Siswa" -> UserRole.SISWA
+                        "Orang tua" -> UserRole.ORANG_TUA
+                        else -> UserRole.SISWA
                     }
 
                     coroutineScope.launch {
-                        val res = com.example.kawansekolah.data.repository.AuthRepository.createAccountSecondary(
+                        val res = AuthRepository.createAccountSecondary(
                             context = context,
                             email = emailInput.trim(),
                             pass = passwordInput.trim(),
@@ -236,11 +233,17 @@ fun AdminDaftarAkunScreen(
                         }
                     }
                 },
-                modifier = Modifier.fillMaxWidth().height(50.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp),
                 shape = RoundedCornerShape(12.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = PrimaryBlue)
             ) {
-                Text("Daftarkan akun", fontWeight = FontWeight.Bold)
+                Text(
+                    text = "Daftarkan akun",
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 14.sp
+                )
             }
         }
     }

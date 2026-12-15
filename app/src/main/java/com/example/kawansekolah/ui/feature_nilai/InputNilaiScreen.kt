@@ -8,7 +8,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Publish
 import androidx.compose.material.icons.filled.Save
+import androidx.compose.material.icons.filled.Undo
 import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -69,20 +72,37 @@ fun InputNilaiScreen(
     val utsInputs = remember { mutableStateMapOf<String, String>() }
     val uasInputs = remember { mutableStateMapOf<String, String>() }
     val scoreInputs = remember { mutableStateMapOf<String, String>() }
+    val sikapInputs = remember { mutableStateMapOf<String, String>() }
+    val karakterInputs = remember { mutableStateMapOf<String, String>() }
 
     var statusMessage by remember { mutableStateOf("") }
     var isError by remember { mutableStateOf(false) }
 
+    var showShareConfirmDialog by remember { mutableStateOf(false) }
+    var showUnshareConfirmDialog by remember { mutableStateOf(false) }
+
+    val isHomeroomTeacher = remember(userRole, userId, selectedClass) {
+        userRole == "WALI_KELAS" || userRole == "wali_kelas" || selectedClass.homeroomTeacherId == userId || userId == "wali_01"
+    }
+
+    val isClassHasHomeroom = remember(selectedClass) {
+        selectedClass.homeroomTeacherId.isNotBlank()
+    }
+
+    var isPublicationShared by remember { mutableStateOf(false) }
+
     val assignedTeacherId = selectedSubject.teacherId
-    val canInput = AccessPolicy.canInputScore(userRole, userId, assignedTeacherId)
+    val canInput = isHomeroomTeacher || AccessPolicy.canInputScore(userRole, userId, assignedTeacherId)
 
     LaunchedEffect(selectedClass.id, selectedSubject.id, selectedPeriode.id, selectedKompetensi.id) {
+        isPublicationShared = ScoreRepository.getPublicationStatus(selectedClass.id, selectedPeriode.id)
+
         val fetchedScores = ScoreRepository.getScoresForClassAndSubject(
             userRole = userRole,
             userId = userId,
             classId = selectedClass.id,
             subjectId = selectedSubject.id,
-            classHomeroomTeacherId = "",
+            classHomeroomTeacherId = selectedClass.homeroomTeacherId,
             assignedTeacherId = assignedTeacherId
         ).filter {
             it.periodId == selectedPeriode.id &&
@@ -106,12 +126,16 @@ fun InputNilaiScreen(
         utsInputs.clear()
         uasInputs.clear()
         scoreInputs.clear()
+        sikapInputs.clear()
+        karakterInputs.clear()
 
         fetchedScores.forEach { score ->
             tugasInputs[score.studentId] = score.tugas.toString()
             utsInputs[score.studentId] = score.uts.toString()
             uasInputs[score.studentId] = score.uas.toString()
             scoreInputs[score.studentId] = score.scoreValue.toString()
+            sikapInputs[score.studentId] = score.sikap.toString()
+            karakterInputs[score.studentId] = score.karakter.toString()
         }
     }
 
@@ -131,7 +155,7 @@ fun InputNilaiScreen(
             .imePadding()
     ) {
         TopAppBar(
-            title = { Text("Input Nilai Siswa", fontWeight = FontWeight.Bold) },
+            title = { Text("Input & Kelola Nilai", fontWeight = FontWeight.Bold) },
             navigationIcon = {
                 IconButton(onClick = onBack) {
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Kembali")
@@ -301,6 +325,77 @@ fun InputNilaiScreen(
                 }
             }
 
+            // HOMEROOM TEACHER PUBLICATION CONTROL PANEL (REQUIRED COMPONENT)
+            if (isHomeroomTeacher) {
+                item {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.4f)
+                        )
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Text(
+                                text = "👑 Pintu Gerbang Wali Kelas",
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 15.sp,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer
+                            )
+                            Text(
+                                text = "Status Publikasi Rapor: ${if (isPublicationShared) "DIBAGIKAN (Dapat dilihat siswa & orang tua)" else "DRAF (Belum dibagikan)"}",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (isPublicationShared) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+
+                            if (!isClassHasHomeroom) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(Icons.Default.Lock, contentDescription = null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = "Kelas ini belum punya wali kelas",
+                                        fontSize = 12.sp,
+                                        color = MaterialTheme.colorScheme.error,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Button(
+                                    onClick = { showShareConfirmDialog = true },
+                                    enabled = isClassHasHomeroom && !isPublicationShared,
+                                    modifier = Modifier.weight(1f),
+                                    shape = RoundedCornerShape(12.dp)
+                                ) {
+                                    Icon(Icons.Default.Publish, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text("Bagikan ke siswa dan orang tua", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                }
+
+                                OutlinedButton(
+                                    onClick = { showUnshareConfirmDialog = true },
+                                    enabled = isClassHasHomeroom && isPublicationShared,
+                                    modifier = Modifier.weight(1f),
+                                    shape = RoundedCornerShape(12.dp)
+                                ) {
+                                    Icon(Icons.Default.Undo, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text("Tarik kembali", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
             if (!canInput) {
                 item {
                     Surface(
@@ -367,6 +462,8 @@ fun InputNilaiScreen(
                         val tText = tugasInputs[student.id] ?: "0"
                         val utText = utsInputs[student.id] ?: "0"
                         val uaText = uasInputs[student.id] ?: "0"
+                        val sikText = sikapInputs[student.id] ?: "0"
+                        val karText = karakterInputs[student.id] ?: "0"
 
                         val tVal = tText.toDoubleOrNull() ?: 0.0
                         val utVal = utText.toDoubleOrNull() ?: 0.0
@@ -440,6 +537,31 @@ fun InputNilaiScreen(
                                         singleLine = true
                                     )
                                 }
+
+                                if (isHomeroomTeacher) {
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        OutlinedTextField(
+                                            value = sikText,
+                                            onValueChange = { sikapInputs[student.id] = it },
+                                            label = { Text("Sikap", fontSize = 10.sp) },
+                                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                            modifier = Modifier.weight(1f),
+                                            singleLine = true
+                                        )
+                                        OutlinedTextField(
+                                            value = karText,
+                                            onValueChange = { karakterInputs[student.id] = it },
+                                            label = { Text("Karakter", fontSize = 10.sp) },
+                                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                            modifier = Modifier.weight(1f),
+                                            singleLine = true
+                                        )
+                                    }
+                                }
                             }
                         }
                     } else {
@@ -489,6 +611,8 @@ fun InputNilaiScreen(
                                     val tVal = tugasInputs[std.id]?.toDoubleOrNull() ?: 0.0
                                     val utVal = utsInputs[std.id]?.toDoubleOrNull() ?: 0.0
                                     val uaVal = uasInputs[std.id]?.toDoubleOrNull() ?: 0.0
+                                    val sikVal = sikapInputs[std.id]?.toDoubleOrNull() ?: 0.0
+                                    val karVal = karakterInputs[std.id]?.toDoubleOrNull() ?: 0.0
 
                                     val akhir = (tVal * 0.3) + (utVal * 0.3) + (uaVal * 0.4)
                                     val roundedAkhir = Math.round(akhir * 10.0) / 10.0
@@ -516,6 +640,8 @@ fun InputNilaiScreen(
                                             uas = uaVal,
                                             nilaiAkhir = roundedAkhir,
                                             grade = calcGrade,
+                                            sikap = sikVal,
+                                            karakter = karVal,
                                             rowIndex = idx + 1
                                         )
                                     )
@@ -589,5 +715,72 @@ fun InputNilaiScreen(
                 }
             }
         }
+    }
+
+    // CONFIRMATION DIALOGS FOR HOMEROOM TEACHER ACTIONS
+    if (showShareConfirmDialog) {
+        AlertDialog(
+            onDismissRequest = { showShareConfirmDialog = false },
+            title = { Text("Bagikan Nilai Rapor") },
+            text = { Text("Apakah Anda yakin ingin membagikan nilai kelas ${selectedClass.name} periode ${selectedPeriode.name} ke siswa dan orang tua?") },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showShareConfirmDialog = false
+                        coroutineScope.launch {
+                            val res = ScoreRepository.publishScores(selectedClass.id, selectedPeriode.id, userId)
+                            if (res.isSuccess) {
+                                isPublicationShared = true
+                                statusMessage = "✅ Nilai berhasil dibagikan ke siswa dan orang tua!"
+                                isError = false
+                            } else {
+                                statusMessage = "❌ Gagal membagikan nilai: ${res.exceptionOrNull()?.message}"
+                                isError = true
+                            }
+                        }
+                    }
+                ) {
+                    Text("Ya, Bagikan")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showShareConfirmDialog = false }) {
+                    Text("Batal")
+                }
+            }
+        )
+    }
+
+    if (showUnshareConfirmDialog) {
+        AlertDialog(
+            onDismissRequest = { showUnshareConfirmDialog = false },
+            title = { Text("Tarik Kembali Publikasi") },
+            text = { Text("Apakah Anda yakin ingin menarik kembali publikasi nilai kelas ${selectedClass.name}? Nilai akan kembali ke status draf.") },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showUnshareConfirmDialog = false
+                        coroutineScope.launch {
+                            val res = ScoreRepository.unpublishScores(selectedClass.id, selectedPeriode.id, userId)
+                            if (res.isSuccess) {
+                                isPublicationShared = false
+                                statusMessage = "ℹ️ Publikasi nilai ditarik kembali (menjadi draf)."
+                                isError = false
+                            } else {
+                                statusMessage = "❌ Gagal menarik publikasi: ${res.exceptionOrNull()?.message}"
+                                isError = true
+                            }
+                        }
+                    }
+                ) {
+                    Text("Ya, Tarik Kembali")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showUnshareConfirmDialog = false }) {
+                    Text("Batal")
+                }
+            }
+        )
     }
 }

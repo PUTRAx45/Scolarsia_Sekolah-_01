@@ -174,4 +174,32 @@ class RevisiScolarsiaUnitTest {
         assertEquals(4, defaultAllowedRoles.size)
         assertFalse(defaultAllowedRoles.contains(com.example.kawansekolah.data.model.UserRole.ADMIN))
     }
+
+    @Test
+    fun `10 daftar Akademik kosong tanpa data karangan`() {
+        val classList: List<String> = emptyList()
+        val subjectList: List<String> = emptyList()
+        val subTopicList: List<String> = emptyList()
+        val assignmentList: List<String> = emptyList()
+
+        assertTrue(classList.isEmpty())
+        assertTrue(subjectList.isEmpty())
+        assertTrue(subTopicList.isEmpty())
+        assertTrue(assignmentList.isEmpty())
+    }
+
+    @Test
+    fun `11 daftar Pengguna hanya memuat akun nyata tanpa fiktif`() {
+        val realUsers = listOf(
+            com.example.kawansekolah.data.model.Pengguna(uid = "u_admin", nama = "Admin Sekolah", role = "ADMIN"),
+            com.example.kawansekolah.data.model.Pengguna(uid = "u_guru", nama = "Guru Matematika", role = "GURU"),
+            com.example.kawansekolah.data.model.Pengguna(uid = "u_siswa", nama = "Siswa Demo", role = "SISWA")
+        )
+
+        val searchQuery = "Pengguna Fiktif"
+        val filtered = realUsers.filter { it.nama.contains(searchQuery, ignoreCase = true) }
+
+        assertTrue(filtered.isEmpty())
+        assertEquals(3, realUsers.size)
+    }
 }

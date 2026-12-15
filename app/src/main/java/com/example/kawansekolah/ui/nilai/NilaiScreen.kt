@@ -17,6 +17,7 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Warning
@@ -34,6 +35,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.kawansekolah.data.model.GradeItem
 import com.example.kawansekolah.data.model.SubjectWithDetails
 import com.example.kawansekolah.data.model.UserRole
+import com.example.kawansekolah.data.repository.ScoreRepository
 import com.example.kawansekolah.ui.components.TopBarArea
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
@@ -62,12 +64,30 @@ fun NilaiScreen(
     var expandedSubjectId by remember { mutableStateOf<String?>("subj_matematika_9") }
     var showUploadDialog by remember { mutableStateOf(false) }
 
-    // Synchronize selected subject ID with SubjectSyncManager
     val syncedSubjectId by SubjectSyncManager.selectedSubjectId.collectAsState()
     val selectedSubjectId = uiState.selectedSubjectId ?: syncedSubjectId
 
-    val filteredSubjects = remember(uiState.subjectDetailsList, searchQuery) {
-        if (searchQuery.isBlank()) {
+    val isStudentOrParent = (userRole == UserRole.SISWA || userRole == UserRole.ORANG_TUA)
+    val currentNis = remember(userName) {
+        val authUid = Firebase.auth.currentUser?.uid.orEmpty()
+        if (authUid.isNotBlank()) authUid else userName
+    }
+
+    val sharedScores = remember(currentNis, ScoreRepository.scoresState.collectAsState().value) {
+        if (isStudentOrParent) {
+            ScoreRepository.getSharedScoresForStudent(currentNis)
+        } else emptyList()
+    }
+
+    val isNotSharedYet = isStudentOrParent && sharedScores.isEmpty()
+
+    val sikapValue = sharedScores.firstOrNull()?.sikap ?: 0.0
+    val karakterValue = sharedScores.firstOrNull()?.karakter ?: 0.0
+
+    val filteredSubjects = remember(uiState.subjectDetailsList, searchQuery, isNotSharedYet) {
+        if (isNotSharedYet) {
+            emptyList()
+        } else if (searchQuery.isBlank()) {
             uiState.subjectDetailsList
         } else {
             uiState.subjectDetailsList.filter {
@@ -91,7 +111,6 @@ fun NilaiScreen(
             modifier = Modifier.weight(1f),
             contentPadding = PaddingValues(bottom = 90.dp)
         ) {
-            // Header Title Area
             item {
                 Row(
                     modifier = Modifier
@@ -127,7 +146,33 @@ fun NilaiScreen(
                 }
             }
 
-            // Search Filter Column (Requirement 7)
+            // SIKAP & KARAKTER ROW FOR STUDENT & PARENT
+            if (isStudentOrParent && !isNotSharedYet) {
+                item {
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 4.dp),
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Default.Info, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "Sikap: $sikapValue • Karakter: $karakterValue",
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                        }
+                    }
+                }
+            }
+
             item {
                 OutlinedTextField(
                     value = searchQuery,
@@ -171,96 +216,14 @@ fun NilaiScreen(
                 )
             }
 
-            // Loading State (Skeleton Cards)
-            if (uiState.isLoading && uiState.subjectDetailsList.isEmpty()) {
-                items(3) {
-                    Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 8.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)),
-                        shape = RoundedCornerShape(16.dp)
-                    ) {
-                        Column(modifier = Modifier.padding(16.dp)) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth(0.5f)
-                                    .height(18.dp)
-                                    .clip(RoundedCornerShape(4.dp))
-                                    .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.12f))
-                            )
-                            Spacer(modifier = Modifier.height(10.dp))
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth(0.85f)
-                                    .height(14.dp)
-                                    .clip(RoundedCornerShape(4.dp))
-                                    .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.08f))
-                            )
-                        }
-                    }
-                }
-            }
-
-            // Error State
-            if (uiState.errorMessage != null && !uiState.isLoading) {
-                item {
-                    Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 8.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.4f)),
-                        shape = RoundedCornerShape(16.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(16.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Warning,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.error,
-                                modifier = Modifier.size(24.dp)
-                            )
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "Terjadi Kesalahan",
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 14.sp,
-                                    color = MaterialTheme.colorScheme.error
-                                )
-                                Text(
-                                    text = uiState.errorMessage ?: "Gagal memuat data akademik",
-                                    fontSize = 12.sp,
-                                    color = MaterialTheme.colorScheme.onErrorContainer
-                                )
-                            }
-                            IconButton(onClick = {
-                                val currentAuthUid = Firebase.auth.currentUser?.uid ?: "siswa_12345"
-                                academicViewModel.loadAllAcademicData(currentAuthUid)
-                            }) {
-                                Icon(
-                                    imageVector = Icons.Default.Refresh,
-                                    contentDescription = "Retry",
-                                    tint = MaterialTheme.colorScheme.primary
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Empty State (Requirement 6)
-            if (!uiState.isLoading && filteredSubjects.isEmpty()) {
+            // NOT SHARED YET STATE (REQUIREMENT 6 & CRITICAL INSTRUCTION)
+            if (isNotSharedYet) {
                 item {
                     Card(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp, vertical = 16.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
                         shape = RoundedCornerShape(16.dp)
                     ) {
                         Column(
@@ -275,41 +238,153 @@ fun NilaiScreen(
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
                                 modifier = Modifier.size(48.dp)
                             )
-                            Spacer(modifier = Modifier.height(8.dp))
+                            Spacer(modifier = Modifier.height(12.dp))
                             Text(
-                                text = if (searchQuery.isNotBlank()) "Mata pelajaran '$searchQuery' tidak ditemukan" else "Belum ada nilai yang diunggah oleh guru.",
+                                text = "Nilai belum dibagikan oleh wali kelas",
                                 fontWeight = FontWeight.Bold,
-                                fontSize = 14.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                fontSize = 15.sp,
+                                color = MaterialTheme.colorScheme.onSurface
                             )
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
-                                text = "Silakan periksa kata kunci atau coba beberapa saat lagi.",
+                                text = "Silakan hubungi wali kelas Anda untuk informasi publikasi rapor.",
                                 fontSize = 12.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }
                 }
-            }
-
-            // List of Vertical Subject Cards (Requirements 1, 2, 3, 4, 5)
-            items(
-                items = filteredSubjects,
-                key = { it.subject.id }
-            ) { itemDetail ->
-                val isSelected = itemDetail.subject.id == selectedSubjectId
-                val isExpanded = expandedSubjectId == itemDetail.subject.id
-
-                SubjectCardItem(
-                    itemDetail = itemDetail,
-                    isSelected = isSelected,
-                    isExpanded = isExpanded,
-                    onCardClick = {
-                        academicViewModel.selectSubjectById(itemDetail.subject.id)
-                        expandedSubjectId = if (isExpanded) null else itemDetail.subject.id
+            } else {
+                if (uiState.isLoading && uiState.subjectDetailsList.isEmpty()) {
+                    items(3) {
+                        Card(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 8.dp),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)),
+                            shape = RoundedCornerShape(16.dp)
+                        ) {
+                            Column(modifier = Modifier.padding(16.dp)) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth(0.5f)
+                                        .height(18.dp)
+                                        .clip(RoundedCornerShape(4.dp))
+                                        .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.12f))
+                                )
+                                Spacer(modifier = Modifier.height(10.dp))
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth(0.85f)
+                                        .height(14.dp)
+                                        .clip(RoundedCornerShape(4.dp))
+                                        .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.08f))
+                                )
+                            }
+                        }
                     }
-                )
+                }
+
+                if (uiState.errorMessage != null && !uiState.isLoading) {
+                    item {
+                        Card(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 8.dp),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.4f)),
+                            shape = RoundedCornerShape(16.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(16.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Warning,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.error,
+                                    modifier = Modifier.size(24.dp)
+                                )
+                                Spacer(modifier = Modifier.width(12.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "Terjadi Kesalahan",
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 14.sp,
+                                        color = MaterialTheme.colorScheme.error
+                                    )
+                                    Text(
+                                        text = uiState.errorMessage ?: "Gagal memuat data akademik",
+                                        fontSize = 12.sp,
+                                        color = MaterialTheme.colorScheme.onErrorContainer
+                                    )
+                                }
+                                IconButton(onClick = {
+                                    val currentAuthUid = Firebase.auth.currentUser?.uid ?: "siswa_12345"
+                                    academicViewModel.loadAllAcademicData(currentAuthUid)
+                                }) {
+                                    Icon(
+                                        imageVector = Icons.Default.Refresh,
+                                        contentDescription = "Retry",
+                                        tint = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (!uiState.isLoading && filteredSubjects.isEmpty()) {
+                    item {
+                        Card(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 16.dp),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)),
+                            shape = RoundedCornerShape(16.dp)
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(24.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Book,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                                    modifier = Modifier.size(48.dp)
+                                )
+                                Spacer(modifier = Modifier.height(8.dp))
+                                Text(
+                                    text = if (searchQuery.isNotBlank()) "Mata pelajaran '$searchQuery' tidak ditemukan" else "Belum ada nilai yang diunggah oleh guru.",
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 14.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
+
+                items(
+                    items = filteredSubjects,
+                    key = { it.subject.id }
+                ) { itemDetail ->
+                    val isSelected = itemDetail.subject.id == selectedSubjectId
+                    val isExpanded = expandedSubjectId == itemDetail.subject.id
+
+                    SubjectCardItem(
+                        itemDetail = itemDetail,
+                        isSelected = isSelected,
+                        isExpanded = isExpanded,
+                        onCardClick = {
+                            academicViewModel.selectSubjectById(itemDetail.subject.id)
+                            expandedSubjectId = if (isExpanded) null else itemDetail.subject.id
+                        }
+                    )
+                }
             }
         }
     }
@@ -356,7 +431,6 @@ fun SubjectCardItem(
     val weakestTopic = itemDetail.weakestTopic
     val topics = itemDetail.topics
     val grades = itemDetail.grades
-    val insight = itemDetail.aiInsight
 
     Card(
         modifier = Modifier
@@ -389,7 +463,6 @@ fun SubjectCardItem(
         onClick = onCardClick
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
-            // Header Row: Nama Mapel, Badge Jenjang, Terpilih Indicator, Expand Arrow
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -474,12 +547,10 @@ fun SubjectCardItem(
             HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.12f))
             Spacer(modifier = Modifier.height(12.dp))
 
-            // Info Summary Row: Nilai Akhir Berbobot & Sub-materi Terlemah (Requirement 2)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                // Nilai Akhir Berbobot
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = "Nilai Akhir Berbobot",
@@ -505,7 +576,6 @@ fun SubjectCardItem(
                     }
                 }
 
-                // Sub-materi Terlemah
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = "Sub-Materi Terlemah",
@@ -549,7 +619,6 @@ fun SubjectCardItem(
                 }
             }
 
-            // Expanded Section (Requirement 3)
             AnimatedVisibility(visible = isExpanded) {
                 Column(modifier = Modifier.padding(top = 16.dp)) {
                     HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.12f))
@@ -647,52 +716,6 @@ fun SubjectCardItem(
                             color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
                             modifier = Modifier.padding(vertical = 4.dp)
                         )
-                    }
-
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    // Insight AI Box for this subject
-                    Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .border(
-                                width = 1.dp,
-                                brush = Brush.linearGradient(
-                                    colors = listOf(
-                                        MaterialTheme.colorScheme.primary,
-                                        MaterialTheme.colorScheme.tertiary
-                                    )
-                                ),
-                                shape = RoundedCornerShape(12.dp)
-                            ),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        shape = RoundedCornerShape(12.dp)
-                    ) {
-                        Column(modifier = Modifier.padding(12.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(
-                                    imageVector = Icons.Default.AutoAwesome,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = "Insight AI Analytics (${subject.name})",
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 12.sp
-                                )
-                            }
-                            Spacer(modifier = Modifier.height(6.dp))
-                            Text(
-                                text = insight?.recommendation
-                                    ?: if (weakestTopic != null) "Pemahaman pada '$weakestTopic' perlu ditingkatkan. Disarankan untuk latihan soal terfokus 15 menit per hari."
-                                    else "Belum ada nilai sub-materi untuk menghasilkan insight AI untuk mata pelajaran ini.",
-                                fontSize = 11.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                lineHeight = 16.sp
-                            )
-                        }
                     }
                 }
             }

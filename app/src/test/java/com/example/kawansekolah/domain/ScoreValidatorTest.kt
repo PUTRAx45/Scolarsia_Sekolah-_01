@@ -101,13 +101,13 @@ class ScoreValidatorTest {
 
     @Test
     fun `validateCsvContent supports wide CSV format with components`() {
-        val wideCsv = "nis,nama,tugas,uts,uas,nilai_akhir,grade\n1001,Siswa Uji 1,85,90,88,87.6,A\n1002,Siswa Uji 2,90,88,85,87.6,A"
+        val wideCsv = "nis,nama,tugas,uts,uas,nilai_akhir,grade\n1001,Siswa Uji 1,85,90,88,87.7,A\n1002,Siswa Uji 2,90,88,85,87.4,A"
         val results = ScoreValidator.validateCsvContent(wideCsv)
 
         assertEquals(2, results.size)
         assertTrue(results[0].isValid)
         assertEquals("1001", results[0].studentId)
         assertEquals("Siswa Uji 1", results[0].studentName)
-        assertEquals(87.6, results[0].score, 0.001)
+        assertEquals(87.7, results[0].score, 0.001)
     }
 }

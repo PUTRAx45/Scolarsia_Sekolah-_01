@@ -393,22 +393,90 @@ fun MainScreen(
                 com.example.kawansekolah.ui.admin.AdminPenggunaScreen(
                     isAdminOnlyTab = true,
                     onBackClick = { navController.popBackStack() },
+                    onKelolaAkunClick = { navController.navigate("admin_kelola_akun") },
                     onDaftarkanAkunClick = { navController.navigate("admin_daftar_akun") },
-                    onUserClick = { userName -> navController.navigate("admin_detail_akun/$userName") }
+                    onUserClick = { userId -> navController.navigate("admin_detail_akun/$userId") }
+                )
+            }
+
+            composable("admin_kelola_akun") {
+                com.example.kawansekolah.ui.admin.AdminKelolaAkunScreen(
+                    onBackClick = { navController.popBackStack() }
                 )
             }
 
             composable("admin_akademik") {
-                com.example.kawansekolah.ui.admin.AdminPenggunaScreen(
-                    isAdminOnlyTab = false,
+                com.example.kawansekolah.ui.admin.AdminAkademikScreen(
+                    onNavigateToJenjangKelas = { navController.navigate("admin_jenjang_kelas") },
+                    onNavigateToMataPelajaran = { navController.navigate("admin_mata_pelajaran") },
+                    onNavigateToSubMateri = { navController.navigate("admin_sub_materi") },
+                    onNavigateToPenugasanGuru = { navController.navigate("admin_penugasan_guru") },
+                    onNavigateToKonfigurasiBobot = { navController.navigate("admin_konfigurasi_bobot") }
+                )
+            }
+
+            composable("admin_jenjang_kelas") {
+                com.example.kawansekolah.ui.admin.AdminJenjangKelasScreen(
                     onBackClick = { navController.popBackStack() },
-                    onDaftarkanAkunClick = { navController.navigate("admin_daftar_akun") },
-                    onUserClick = { userName -> navController.navigate("admin_detail_akun/$userName") }
+                    onTambahKelasClick = { navController.navigate("admin_tambah_kelas") }
+                )
+            }
+
+            composable("admin_tambah_kelas") {
+                com.example.kawansekolah.ui.admin.AdminTambahKelasScreen(
+                    onBackClick = { navController.popBackStack() }
+                )
+            }
+
+            composable("admin_detail_kelas/{className}") { backStackEntry ->
+                val clsName = backStackEntry.arguments?.getString("className") ?: "X-C"
+                com.example.kawansekolah.ui.admin.AdminDetailKelasScreen(
+                    className = clsName,
+                    onBackClick = { navController.popBackStack() }
+                )
+            }
+
+            composable("admin_mata_pelajaran") {
+                com.example.kawansekolah.ui.admin.AdminMataPelajaranScreen(
+                    onBackClick = { navController.popBackStack() },
+                    onTambahMapelClick = { navController.navigate("admin_tambah_mapel") }
+                )
+            }
+
+            composable("admin_tambah_mapel") {
+                com.example.kawansekolah.ui.admin.AdminTambahMapelScreen(
+                    onBackClick = { navController.popBackStack() }
+                )
+            }
+
+            composable("admin_sub_materi") {
+                com.example.kawansekolah.ui.admin.AdminSubMateriScreen(
+                    onBackClick = { navController.popBackStack() },
+                    onTambahSubMateriClick = { navController.navigate("admin_tambah_sub_materi") }
+                )
+            }
+
+            composable("admin_tambah_sub_materi") {
+                com.example.kawansekolah.ui.admin.AdminTambahSubMateriScreen(
+                    onBackClick = { navController.popBackStack() }
                 )
             }
 
             composable("admin_penugasan_guru") {
                 com.example.kawansekolah.ui.admin.AdminPenugasanGuruScreen(
+                    onBackClick = { navController.popBackStack() },
+                    onTambahPenugasanClick = { navController.navigate("admin_tambah_penugasan") }
+                )
+            }
+
+            composable("admin_tambah_penugasan") {
+                com.example.kawansekolah.ui.admin.AdminTambahPenugasanScreen(
+                    onBackClick = { navController.popBackStack() }
+                )
+            }
+
+            composable("admin_konfigurasi_bobot") {
+                com.example.kawansekolah.ui.admin.AdminKonfigurasiBobotScreen(
                     onBackClick = { navController.popBackStack() }
                 )
             }
@@ -430,15 +498,36 @@ fun MainScreen(
                 )
             }
 
-            composable("admin_detail_akun/{userName}") {
+            composable("admin_detail_akun/{userName}") { backStackEntry ->
+                val uId = backStackEntry.arguments?.getString("userName").orEmpty()
                 com.example.kawansekolah.ui.admin.AdminDetailAkunScreen(
+                    userId = uId,
+                    onBackClick = { navController.popBackStack() },
+                    onNavigateToUbahPeran = { targetId -> navController.navigate("admin_ubah_peran/$targetId") },
+                    onNavigateToRelasiAnak = { targetId -> navController.navigate("admin_relasi_anak/$targetId") }
+                )
+            }
+
+            composable("admin_ubah_peran/{userName}") { backStackEntry ->
+                val uId = backStackEntry.arguments?.getString("userName").orEmpty()
+                com.example.kawansekolah.ui.admin.AdminKelolaPeranScreen(
+                    userId = uId,
+                    onBackClick = { navController.popBackStack() }
+                )
+            }
+
+            composable("admin_relasi_anak/{userName}") { backStackEntry ->
+                val uId = backStackEntry.arguments?.getString("userName").orEmpty()
+                com.example.kawansekolah.ui.admin.AdminRelasiAnakScreen(
+                    userId = uId,
                     onBackClick = { navController.popBackStack() }
                 )
             }
 
             composable("admin_daftar_akun") {
                 com.example.kawansekolah.ui.admin.AdminDaftarAkunScreen(
-                    onBackClick = { navController.popBackStack() }
+                    onBackClick = { navController.popBackStack() },
+                    onNavigateToImporCsv = { navController.navigate("admin_impor_csv") }
                 )
             }
 

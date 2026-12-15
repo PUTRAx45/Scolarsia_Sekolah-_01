@@ -64,11 +64,13 @@ const DEMO_USERS = [
     password: '1g2u3r4u',
     displayName: 'Budi Santoso, S.Pd.',
     role: 'GURU',
-    roles: ['GURU', 'WALI_KELAS'],
+    roles: ['GURU'],
     isSuperAdmin: false,
     nis: '',
     noHp: '08123456788',
-    classesTaught: ['X-A', 'X-B']
+    classesTaught: ['kelas_xa', 'kelas_xb'],
+    assignedSubjects: ['subj_matematika_10', 'subj_bindo_10'],
+    className: 'kelas_xa'
   },
   {
     uid: 'wali_01',
@@ -80,7 +82,11 @@ const DEMO_USERS = [
     isSuperAdmin: false,
     nis: '',
     noHp: '08123456787',
-    classesTaught: ['X-A']
+    classesTaught: ['kelas_xa'],
+    assignedSubjects: ['subj_ipa_10', 'subj_ips_10'],
+    className: 'kelas_xa',
+    isHomeroomTeacher: true,
+    waliKelasFor: 'kelas_xa'
   },
   {
     uid: 'siswa_01',
@@ -226,7 +232,11 @@ async function runSeed() {
       wajibGantiSandi: false,
       schoolLevel: 'SMA',
       grade: user.grade || 10,
-      className: user.className || 'X-A',
+      className: user.className || 'kelas_xa',
+      classesTaught: user.classesTaught || [],
+      assignedSubjects: user.assignedSubjects || [],
+      isHomeroomTeacher: user.isHomeroomTeacher || false,
+      waliKelasFor: user.waliKelasFor || '',
       studentIds: user.studentIds || [],
       teacherId: user.role === 'GURU' || user.role === 'WALI_KELAS' ? user.uid : ''
     };

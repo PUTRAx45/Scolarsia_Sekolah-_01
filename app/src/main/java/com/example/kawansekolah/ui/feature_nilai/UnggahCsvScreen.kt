@@ -13,9 +13,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.FileOpen
+import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Upload
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -92,6 +95,7 @@ fun UnggahCsvScreen(
 
     var statusMessage by remember { mutableStateOf("") }
     var isError by remember { mutableStateOf(false) }
+    var isSaving by remember { mutableStateOf(false) }
 
     val csvPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
@@ -124,6 +128,36 @@ fun UnggahCsvScreen(
         } catch (e: Exception) {
             statusMessage = "❌ Gagal memproses berkas CSV: ${e.message}"
             isError = true
+        }
+    }
+
+    val previousAverages = remember { mutableStateMapOf<String, Double>() }
+
+    LaunchedEffect(selectedClass?.id, selectedPeriode?.id) {
+        val targetClassId = selectedClass?.id ?: "kelas_xa"
+        val targetPeriodId = selectedPeriode?.id ?: "periode_ganjil"
+        subjectsList.forEach { subj ->
+            val prev = ScoreRepository.getPreviousAverage(targetClassId, targetPeriodId, subj.id)
+            if (prev != null) {
+                previousAverages[subj.id] = prev
+            }
+        }
+    }
+
+    val summaryResult = remember(csvInputText, selectedClass?.id, selectedPeriode?.id, selectedSubject?.id, selectedKompetensi?.id) {
+        if (csvInputText.isNotBlank()) {
+            ScoreValidator.processCsvSummary(
+                csvContent = csvInputText,
+                assignedSubjects = subjectsList,
+                previousAverages = previousAverages,
+                defaultSubject = selectedSubject,
+                classId = selectedClass?.id ?: "kelas_xa",
+                periodId = selectedPeriode?.id ?: "periode_ganjil",
+                teacherId = userId,
+                competenceId = selectedKompetensi?.id ?: "komp_1"
+            )
+        } else {
+            null
         }
     }
 
@@ -231,7 +265,7 @@ fun UnggahCsvScreen(
                                 value = selectedSubject?.name ?: "",
                                 onValueChange = {},
                                 readOnly = true,
-                                label = { Text("Mata Pelajaran") },
+                                label = { Text("Mata Pelajaran (Default jika CSV tanpa kolom Mapel)") },
                                 trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expandedSubject) },
                                 modifier = Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable, true).fillMaxWidth(),
                                 shape = RoundedCornerShape(12.dp)
@@ -320,7 +354,7 @@ fun UnggahCsvScreen(
                 ) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("Pilih Berkas CSV / Tempel Teks Nilai:", fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                        Text("Format: NIM, Nama, Tugas, UTS, UAS, Nilai_Akhir, Grade ATAU ID/NIS, Nama, Nilai, JenisNilai", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("Format: NIM, Nama, Mapel, Tugas, UTS, UAS, Nilai_Akhir, Grade, Sikap, Karakter", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
                         OutlinedButton(
                             onClick = {
@@ -358,10 +392,10 @@ fun UnggahCsvScreen(
                                 sumberData = CsvSourceType.FILE
                                 loadedFileName = "Teks Tempel Manual"
                             },
-                            placeholder = { Text("ID/NIS, Nama, Nilai, Jenis") },
+                            placeholder = { Text("NIM, Nama, Mapel, Tugas, UTS, UAS, Sikap, Karakter") },
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(140.dp),
+                                .height(130.dp),
                             shape = RoundedCornerShape(12.dp)
                         )
                     }
@@ -376,11 +410,12 @@ fun UnggahCsvScreen(
                     AssistChip(
                         onClick = {
                             sumberData = CsvSourceType.DEMO
-                            loadedFileName = "contoh_valid.csv"
+                            loadedFileName = "contoh_valid_multimapel.csv"
                             csvInputText = """
-                            nim,nama,tugas,uts,uas,nilai_akhir,grade
-                            2026001,Siswa Contoh 1,85,80,88,84.7,A
-                            2026002,Siswa Contoh 2,90,88,92,90.2,A
+                            nim,nama,mapel,tugas,uts,uas,sikap,karakter
+                            2026001,Siswa Contoh 1,Matematika,85,80,88,90,85
+                            2026001,Siswa Contoh 1,Bahasa Indonesia,90,85,88,90,85
+                            2026002,Siswa Contoh 2,Matematika,90,88,92,85,88
                             """.trimIndent()
                             statusMessage = "ℹ️ Mode Contoh Demo: Data valid hanya untuk simulasi uji pratinjau baris."
                             isError = false
@@ -394,9 +429,9 @@ fun UnggahCsvScreen(
                             sumberData = CsvSourceType.DEMO
                             loadedFileName = "contoh_error.csv"
                             csvInputText = """
-                            nim,nama,tugas,uts,uas,nilai_akhir,grade
-                            2026001,Siswa Contoh 1,120,80,88,84.7,A
-                            2026002,Siswa Contoh 2,90,-10,92,90.2,SALAH
+                            nim,nama,mapel,tugas,uts,uas,sikap,karakter
+                            2026001,Siswa Contoh 1,Matematika,120,80,88,90,85
+                            2026002,Siswa Contoh 2,IPA,-10,88,92,85,88
                             """.trimIndent()
                             statusMessage = "ℹ️ Mode Contoh Demo: Data error hanya untuk simulasi uji pratinjau baris."
                             isError = false
@@ -407,152 +442,158 @@ fun UnggahCsvScreen(
                 }
             }
 
-            item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("Hasil Validasi Baris:", fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                    Text("Valid: ${validRows.size} | Salah: ${invalidRows.size}", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                }
-            }
-
-            items(parseResults) { res ->
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp),
-                    colors = CardDefaults.cardColors(
-                        containerColor = if (res.isValid) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f) else MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.5f)
-                    )
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            imageVector = if (res.isValid) Icons.Default.CheckCircle else Icons.Default.Error,
-                            contentDescription = null,
-                            tint = if (res.isValid) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
+            // PANEL RINGKASAN SEBELUM SIMPAN (REQUIRED COMPONENT)
+            if (summaryResult != null && csvInputText.isNotBlank()) {
+                item {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
                         )
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("Baris ${res.lineNumber}: ${res.studentName} (${res.studentId})", fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                            Text("Nilai: ${res.score} | Jenis: ${res.scoreType}", fontSize = 11.sp)
-                            if (!res.isValid) {
-                                Text(" Error: ${res.errorMessage}", fontSize = 11.sp, color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold)
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Text(
+                                text = "📊 Ringkasan Sebelum Simpan",
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 16.sp,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text("Jumlah Baris: ${summaryResult.totalRows} (Valid: ${summaryResult.validRowCount})", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                Text("Siswa Unik: ${summaryResult.uniqueStudentCount}", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            }
+
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
+
+                            Text("Mata Pelajaran Terbaca:", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                            if (summaryResult.parsedSubjects.isEmpty()) {
+                                Text("- Tidak ada mata pelajaran valid terbaca", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            } else {
+                                summaryResult.parsedSubjects.forEach { stat ->
+                                    val trendStr = if (stat.trend != null) {
+                                        if (stat.trend >= 0) " (+${stat.trend})" else " (${stat.trend})"
+                                    } else ""
+
+                                    Text(
+                                        text = "• ${stat.subjectName} (${stat.studentCount} siswa) — Rata: ${stat.averageScore}$trendStr | Max: ${stat.highestScore} (${stat.highestStudentName}) | Min: ${stat.lowestScore} (${stat.lowestStudentName})",
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                }
+                            }
+
+                            if (summaryResult.skippedSubjects.isNotEmpty()) {
+                                Spacer(modifier = Modifier.height(2.dp))
+                                Text(
+                                    text = "⚠️ Mapel Dilewati: ${summaryResult.skippedSubjects.joinToString(", ")}",
+                                    fontSize = 11.sp,
+                                    color = MaterialTheme.colorScheme.error,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+
+                            if (summaryResult.errors.isNotEmpty()) {
+                                Spacer(modifier = Modifier.height(2.dp))
+                                Text("❌ Error (${summaryResult.errors.size} baris):", fontWeight = FontWeight.Bold, fontSize = 11.sp, color = MaterialTheme.colorScheme.error)
+                                summaryResult.errors.take(3).forEach { err ->
+                                    Text("• $err", fontSize = 10.sp, color = MaterialTheme.colorScheme.error)
+                                }
+                            }
+
+                            if (summaryResult.warnings.isNotEmpty()) {
+                                Spacer(modifier = Modifier.height(2.dp))
+                                Text("⚠️ Peringatan (${summaryResult.warnings.size}):", fontWeight = FontWeight.Bold, fontSize = 11.sp, color = MaterialTheme.colorScheme.tertiary)
+                                summaryResult.warnings.forEach { warn ->
+                                    Text("• $warn", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
+
+                            Text(
+                                text = summaryResult.limitationMessage,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+
+                            Spacer(modifier = Modifier.height(6.dp))
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                OutlinedButton(
+                                    onClick = {
+                                        csvInputText = ""
+                                        statusMessage = "Dibatalkan oleh pengguna."
+                                        isError = false
+                                    },
+                                    modifier = Modifier.weight(1f),
+                                    shape = RoundedCornerShape(12.dp)
+                                ) {
+                                    Icon(Icons.Default.Clear, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text("Batal")
+                                }
+
+                                Button(
+                                    onClick = {
+                                        if (!canUpload) {
+                                            isError = true
+                                            statusMessage = "❌ Akses ditolak: Hanya Guru Mapel bersangkutan yang dapat mengunggah file nilai."
+                                            return@Button
+                                        }
+
+                                        if (summaryResult.validScores.isEmpty()) {
+                                            isError = true
+                                            statusMessage = "❌ Tidak ada baris CSV yang valid untuk disimpan."
+                                            return@Button
+                                        }
+
+                                        val targetClass = selectedClass ?: kelasList.first()
+                                        val targetPeriode = selectedPeriode ?: periodeList.first()
+                                        val targetKompetensi = selectedKompetensi ?: kompetensiList.first()
+
+                                        isSaving = true
+                                        coroutineScope.launch {
+                                            val res = ScoreRepository.saveScoresBatchMultiSubject(
+                                                userRole = userRole,
+                                                userId = userId,
+                                                classId = targetClass.id,
+                                                periodId = targetPeriode.id,
+                                                competenceId = targetKompetensi.id,
+                                                scores = summaryResult.validScores,
+                                                studentPerilaku = summaryResult.studentPerilaku
+                                            )
+                                            isSaving = false
+                                            if (res.isSuccess) {
+                                                val count = res.getOrNull() ?: 0
+                                                statusMessage = "✅ Berhasil menyimpan $count data nilai ke database!"
+                                                isError = false
+                                                csvInputText = ""
+                                            } else {
+                                                isError = true
+                                                statusMessage = "❌ ${res.exceptionOrNull()?.message}"
+                                            }
+                                        }
+                                    },
+                                    enabled = summaryResult.validScores.isNotEmpty() && canUpload && !isSaving,
+                                    modifier = Modifier.weight(1f),
+                                    shape = RoundedCornerShape(12.dp)
+                                ) {
+                                    Icon(Icons.Default.Save, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text(if (isSaving) "Menyimpan..." else "Simpan (${summaryResult.validScores.size})")
+                                }
                             }
                         }
-                    }
-                }
-            }
-
-            item {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    Button(
-                        onClick = {
-                            statusMessage = ""
-                            isError = false
-
-                            if (!canUpload) {
-                                isError = true
-                                statusMessage = "❌ Akses ditolak: Hanya Guru Mapel bersangkutan yang dapat mengunggah file nilai."
-                                return@Button
-                            }
-
-                            if (sumberData == CsvSourceType.DEMO) {
-                                isError = true
-                                statusMessage = "ℹ️ Data CONTOH hanya untuk simulasi. Silakan pilih berkas CSV fisik HP untuk memproses unggah nilai."
-                                return@Button
-                            }
-
-                            if (validRows.isEmpty()) {
-                                isError = true
-                                statusMessage = "❌ Tidak ada baris CSV yang valid untuk diunggah."
-                                return@Button
-                            }
-
-                            if (selectedClass == null || selectedSubject == null || selectedPeriode == null || selectedKompetensi == null) {
-                                isError = true
-                                statusMessage = "❌ Lengkapi parameter target penilaian terlebih dahulu"
-                                return@Button
-                            }
-
-                            val targetClass = selectedClass!!
-                            val targetSubject = selectedSubject!!
-                            val targetPeriode = selectedPeriode!!
-                            val targetKompetensi = selectedKompetensi!!
-
-                            coroutineScope.launch {
-                                val hasExisting = ScoreRepository.hasExistingScoresForCombination(
-                                    classId = targetClass.id,
-                                    subjectId = targetSubject.id,
-                                    periodId = targetPeriode.id,
-                                    competenceId = targetKompetensi.id
-                                )
-
-                                val performSave = suspend {
-                                    val scoresToSave = validRows.map { row ->
-                                        Score(
-                                            studentId = row.studentId,
-                                            nis = row.studentId,
-                                            studentName = row.studentName,
-                                            teacherId = userId,
-                                            subjectId = targetSubject.id,
-                                            classId = targetClass.id,
-                                            competenceId = targetKompetensi.id,
-                                            periodId = targetPeriode.id,
-                                            scoreType = row.scoreType,
-                                            scoreValue = row.score,
-                                            tugas = row.tugas,
-                                            uts = row.uts,
-                                            uas = row.uas,
-                                            nilaiAkhir = row.nilaiAkhir,
-                                            grade = row.grade,
-                                            rowIndex = row.rowIndex
-                                        )
-                                    }
-
-                                    val res = ScoreRepository.saveScoresBatch(userRole, userId, assignedTeacherId, scoresToSave)
-                                    if (res.isSuccess) {
-                                        val count = res.getOrNull() ?: 0
-                                        statusMessage = "✅ ${parseResults.size} baris dibaca, $count berhasil disimpan, ${invalidRows.size} error"
-                                    } else {
-                                        isError = true
-                                        statusMessage = "❌ ${res.exceptionOrNull()?.message}"
-                                    }
-                                }
-
-                                if (hasExisting) {
-                                    statusMessage = "Data nilai sebelumnya untuk kelas dan mapel ini akan diganti dengan isi file baru. Lanjutkan?"
-                                    isError = false
-                                    performSave()
-                                } else {
-                                    performSave()
-                                }
-                            }
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(50.dp),
-                        shape = RoundedCornerShape(25.dp),
-                        enabled = validRows.isNotEmpty() && canUpload && sumberData == CsvSourceType.FILE
-                    ) {
-                        Icon(Icons.Default.Upload, contentDescription = null)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("Proses & Unggah Baris Valid (${validRows.size})", fontWeight = FontWeight.Bold)
-                    }
-
-                    if (sumberData == CsvSourceType.DEMO) {
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = "(Tombol unggah hanya aktif untuk berkas CSV fisik)",
-                            fontSize = 11.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.align(Alignment.CenterHorizontally)
-                        )
                     }
                 }
             }

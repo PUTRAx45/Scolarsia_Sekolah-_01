@@ -129,7 +129,32 @@ class AiChatViewModel : ViewModel() {
                 val authUid = Firebase.auth.currentUser?.uid.orEmpty()
                 val targetStudentId = studentName.ifBlank { authUid }
 
-                val studentScores = ScoreRepository.getScoresForStudent(targetStudentId)
+                val allScores = ScoreRepository.getScoresForStudent(targetStudentId)
+                val isStudentOrParent = userRole == UserRole.SISWA || userRole == UserRole.ORANG_TUA
+
+                val studentScores = if (isStudentOrParent) {
+                    allScores.filter { it.dibagikan }
+                } else {
+                    allScores
+                }
+
+                if (isStudentOrParent && studentScores.isEmpty()) {
+                    val notSharedMsg = "Nilai belum dibagikan oleh wali kelas"
+                    val botMsg = ChatMessage(
+                        id = _uiState.value.chatMessages.size + 1,
+                        isUser = false,
+                        text = notSharedMsg,
+                        timestamp = "14:21"
+                    )
+                    _uiState.value = _uiState.value.copy(
+                        chatMessages = _uiState.value.chatMessages + botMsg,
+                        isLoadingAi = false,
+                        waitingSeconds = 0
+                    )
+                    timerJob?.cancel()
+                    return@launch
+                }
+
                 if (studentScores.isEmpty()) {
                     val noDataMsg = AiFailureMapper.message(AiFailure.NO_DATA)
                     val botMsg = ChatMessage(

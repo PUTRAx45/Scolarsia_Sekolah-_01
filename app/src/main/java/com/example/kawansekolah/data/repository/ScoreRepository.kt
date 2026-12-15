@@ -2,8 +2,11 @@ package com.example.kawansekolah.data.repository
 
 import com.example.kawansekolah.data.model.Kelas
 import com.example.kawansekolah.data.model.Kompetensi
+import com.example.kawansekolah.data.model.PenilaianPerilaku
 import com.example.kawansekolah.data.model.Penugasan
 import com.example.kawansekolah.data.model.Periode
+import com.example.kawansekolah.data.model.Publikasi
+import com.example.kawansekolah.data.model.RiwayatNilai
 import com.example.kawansekolah.data.model.Score
 import com.example.kawansekolah.data.model.Student
 import com.example.kawansekolah.data.model.SubjectEntity
@@ -23,6 +26,9 @@ object ScoreRepository {
 
     private val localScores = mutableListOf<Score>()
     private val localPenugasan = mutableListOf<Penugasan>()
+    private val localPerilaku = mutableMapOf<String, PenilaianPerilaku>()
+    private val localPublikasi = mutableMapOf<String, Publikasi>()
+    private val localRiwayat = mutableListOf<RiwayatNilai>()
 
     private val _scoresState = MutableStateFlow<List<Score>>(emptyList())
     val scoresState: StateFlow<List<Score>> get() = _scoresState
@@ -34,6 +40,9 @@ object ScoreRepository {
 
     fun clearLocalScores() {
         localScores.clear()
+        localPerilaku.clear()
+        localPublikasi.clear()
+        localRiwayat.clear()
         _scoresState.value = emptyList()
     }
 
@@ -57,86 +66,80 @@ object ScoreRepository {
         }
     }
 
-    suspend fun saveScore(
-        userRole: String,
-        userId: String,
-        assignedTeacherId: String,
-        score: Score
-    ): Result<String> {
-        if (!AccessPolicy.canInputScore(userRole, userId, assignedTeacherId)) {
-            return Result.failure(IllegalStateException("Akses ditolak: Anda tidak memiliki wewenang menginput nilai pada mata pelajaran ini."))
-        }
+    suspend fun getPublicationStatus(classId: String, periodId: String): Boolean {
+        val normClassId = normalizeClassId(classId)
+        val normPeriodId = periodId.ifBlank { "periode_ganjil" }
+        val pubKey = "${normClassId}_${normPeriodId}"
 
-        if (!ScoreValidator.validateScore(score.scoreValue)) {
-            return Result.failure(IllegalArgumentException("Format/Rentang nilai ${score.scoreValue} tidak valid (harus 0.0 - 100.0)."))
-        }
+        val localPub = localPublikasi[pubKey]
+        if (localPub != null) return localPub.status == "dibagikan"
 
         return try {
-            val normClassId = normalizeClassId(score.classId)
-            val normSubjectId = normalizeSubjectId(score.subjectId)
-            val cleanNis = score.nis.ifBlank { score.studentId }
-            val normPeriodId = score.periodId.ifBlank { "periode_ganjil" }
-            val normCompId = score.competenceId.ifBlank { "komp_1" }
-
-            val scoreId = "sc_${normClassId}_${normSubjectId}_${normPeriodId}_${normCompId}_${cleanNis}"
-            val scoreToSave = score.copy(
-                id = scoreId,
-                studentId = cleanNis,
-                nis = cleanNis,
-                classId = normClassId,
-                subjectId = normSubjectId,
-                periodId = normPeriodId,
-                competenceId = normCompId,
-                timestamp = System.currentTimeMillis()
-            )
-
-            localScores.removeAll {
-                it.id == scoreToSave.id || (it.nis == scoreToSave.nis && it.classId == normClassId && it.subjectId == normSubjectId && it.periodId == normPeriodId && it.competenceId == normCompId)
+            val snapshot = withTimeoutOrNull(2000L) {
+                firestore.collection("publikasi").document(pubKey).get().await()
             }
-            localScores.add(scoreToSave)
-            _scoresState.value = localScores.toList()
-
-            withTimeoutOrNull(2000L) {
-                try {
-                    val docRef = firestore.collection("scores").document(scoreId)
-                    docRef.set(scoreToSave).await()
-                } catch (_: Exception) {}
+            if (snapshot != null && snapshot.exists()) {
+                val statusStr = snapshot.getString("status").orEmpty()
+                val isShared = statusStr == "dibagikan"
+                localPublikasi[pubKey] = Publikasi(
+                    id = pubKey,
+                    classId = normClassId,
+                    periodId = normPeriodId,
+                    status = if (isShared) "dibagikan" else "draf",
+                    oleh = snapshot.getString("oleh").orEmpty(),
+                    waktu = snapshot.getLong("waktu") ?: 0L
+                )
+                isShared
+            } else {
+                false
             }
-
-            Result.success(scoreId)
-        } catch (e: Exception) {
-            val normClassId = normalizeClassId(score.classId)
-            val normSubjectId = normalizeSubjectId(score.subjectId)
-            val cleanNis = score.nis.ifBlank { score.studentId }
-            val normPeriodId = score.periodId.ifBlank { "periode_ganjil" }
-            val normCompId = score.competenceId.ifBlank { "komp_1" }
-            val scoreId = "sc_${normClassId}_${normSubjectId}_${normPeriodId}_${normCompId}_${cleanNis}"
-            val scoreToSave = score.copy(
-                id = scoreId,
-                studentId = cleanNis,
-                nis = cleanNis,
-                classId = normClassId,
-                subjectId = normSubjectId,
-                periodId = normPeriodId,
-                competenceId = normCompId,
-                timestamp = System.currentTimeMillis()
-            )
-            localScores.removeAll { it.id == scoreToSave.id }
-            localScores.add(scoreToSave)
-            _scoresState.value = localScores.toList()
-            Result.success(scoreId)
+        } catch (_: Exception) {
+            false
         }
     }
 
-    suspend fun saveScoresBatch(
+    suspend fun getPreviousAverage(classId: String, periodId: String, subjectId: String): Double? {
+        val normClassId = normalizeClassId(classId)
+        val normSubjectId = normalizeSubjectId(subjectId)
+        val normPeriodId = periodId.ifBlank { "periode_ganjil" }
+
+        val matching = localScores.filter {
+            it.classId == normClassId && it.subjectId == normSubjectId && it.periodId == normPeriodId
+        }
+        if (matching.isNotEmpty()) {
+            return Math.round((matching.map { it.nilaiAkhir }.average()) * 10.0) / 10.0
+        }
+
+        return try {
+            val snapshot = withTimeoutOrNull(2000L) {
+                firestore.collection("scores")
+                    .whereEqualTo("classId", normClassId)
+                    .whereEqualTo("subjectId", normSubjectId)
+                    .whereEqualTo("periodId", normPeriodId)
+                    .get()
+                    .await()
+            }
+            val list = snapshot?.toObjects(Score::class.java) ?: emptyList()
+            if (list.isNotEmpty()) {
+                Math.round((list.map { it.nilaiAkhir }.average()) * 10.0) / 10.0
+            } else null
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    suspend fun saveScoresBatchMultiSubject(
         userRole: String,
         userId: String,
-        assignedTeacherId: String,
-        scores: List<Score>
+        classId: String,
+        periodId: String,
+        competenceId: String,
+        scores: List<Score>,
+        studentPerilaku: Map<String, Pair<Double, Double>> = emptyMap()
     ): Result<Int> {
-        if (!AccessPolicy.canUploadCsv(userRole, userId, assignedTeacherId)) {
-            return Result.failure(IllegalStateException("Akses ditolak: Hanya Guru Mapel bersangkutan yang dapat mengunggah file nilai."))
-        }
+        val normClassId = normalizeClassId(classId)
+        val normPeriodId = periodId.ifBlank { "periode_ganjil" }
+        val normCompId = competenceId.ifBlank { "komp_1" }
 
         val invalidScores = scores.filter { !ScoreValidator.validateScore(it.scoreValue) }
         if (invalidScores.isNotEmpty()) {
@@ -147,53 +150,92 @@ object ScoreRepository {
             return Result.success(0)
         }
 
+        val isShared = getPublicationStatus(normClassId, normPeriodId)
         val backupScores = localScores.toList()
 
         return try {
-            val sampleScore = scores.first()
-            val normClassId = normalizeClassId(sampleScore.classId)
-            val normSubjectId = normalizeSubjectId(sampleScore.subjectId)
-            val normPeriodId = sampleScore.periodId.ifBlank { "periode_ganjil" }
-            val normCompId = sampleScore.competenceId.ifBlank { "komp_1" }
+            val scoresBySubject = scores.groupBy { normalizeSubjectId(it.subjectId) }
+            val savedSubjectIds = scoresBySubject.keys.toList()
 
-            val newNisSet = scores.map { it.nis.ifBlank { it.studentId } }.toSet()
+            val allOps = mutableListOf<suspend (com.google.firebase.firestore.WriteBatch) -> Unit>()
 
-            val existingForCombination = localScores.filter {
-                it.classId == normClassId && it.subjectId == normSubjectId && it.periodId == normPeriodId && it.competenceId == normCompId
+            scoresBySubject.forEach { (normSubjectId, subjScores) ->
+                val newNisSet = subjScores.map { it.nis.ifBlank { it.studentId } }.toSet()
+
+                val existingForCombo = localScores.filter {
+                    it.classId == normClassId && it.subjectId == normSubjectId && it.periodId == normPeriodId && it.competenceId == normCompId
+                }
+
+                val scoresToDelete = existingForCombo.filter { it.nis !in newNisSet }
+                scoresToDelete.forEach { oldScore ->
+                    localScores.removeAll { it.id == oldScore.id }
+                    allOps.add { batch ->
+                        batch.delete(firestore.collection("scores").document(oldScore.id))
+                    }
+                }
+
+                subjScores.forEach { s ->
+                    val cleanNis = s.nis.ifBlank { s.studentId }
+                    val scoreId = "sc_${normClassId}_${normSubjectId}_${normPeriodId}_${normCompId}_${cleanNis}"
+
+                    val (sikapVal, karVal) = studentPerilaku[cleanNis] ?: Pair(s.sikap, s.karakter)
+
+                    val updatedScore = s.copy(
+                        id = scoreId,
+                        studentId = cleanNis,
+                        nis = cleanNis,
+                        classId = normClassId,
+                        subjectId = normSubjectId,
+                        periodId = normPeriodId,
+                        competenceId = normCompId,
+                        teacherId = userId,
+                        dibagikan = isShared,
+                        sikap = sikapVal,
+                        karakter = karVal,
+                        updatedAt = System.currentTimeMillis(),
+                        updatedBy = userId,
+                        timestamp = System.currentTimeMillis()
+                    )
+
+                    localScores.removeAll { it.id == updatedScore.id }
+                    localScores.add(updatedScore)
+
+                    allOps.add { batch ->
+                        batch.set(firestore.collection("scores").document(updatedScore.id), updatedScore, SetOptions.merge())
+                    }
+                }
             }
 
-            val scoresToDelete = existingForCombination.filter { it.nis !in newNisSet }
-            scoresToDelete.forEach { oldScore ->
-                localScores.removeAll { it.id == oldScore.id }
-            }
-
-            val preparedScores = scores.map { score ->
-                val cleanNis = score.nis.ifBlank { score.studentId }
-                val scoreId = "sc_${normClassId}_${normSubjectId}_${normPeriodId}_${normCompId}_${cleanNis}"
-                score.copy(
-                    id = scoreId,
-                    studentId = cleanNis,
-                    nis = cleanNis,
-                    classId = normClassId,
-                    subjectId = normSubjectId,
-                    periodId = normPeriodId,
-                    competenceId = normCompId,
-                    timestamp = System.currentTimeMillis()
-                )
-            }
-
-            preparedScores.forEach { newScore ->
-                localScores.removeAll { it.id == newScore.id }
-                localScores.add(newScore)
-            }
             _scoresState.value = localScores.toList()
 
-            val firstRow = preparedScores.sortedBy { if (it.rowIndex > 0) it.rowIndex else 9999 }.firstOrNull()
-            val firstNis = firstRow?.nis.orEmpty()
-            val firstName = firstRow?.studentName?.ifBlank { "Siswa $firstNis" }.orEmpty()
+            // Save PenilaianPerilaku per student
+            studentPerilaku.forEach { (nis, pair) ->
+                val (sikapVal, karVal) = pair
+                val perilakuId = "${normClassId}_${normPeriodId}_${nis}"
+                val sName = scores.firstOrNull { it.nis == nis || it.studentId == nis }?.studentName ?: "Siswa $nis"
 
-            val comboId = "${normClassId}_${normSubjectId}_${normPeriodId}_${normCompId}"
-            val studentListForUpload = preparedScores.map { score ->
+                val pen = PenilaianPerilaku(
+                    id = perilakuId,
+                    classId = normClassId,
+                    periodId = normPeriodId,
+                    nis = nis,
+                    studentName = sName,
+                    sikap = sikapVal,
+                    karakter = karVal,
+                    dibagikan = isShared,
+                    updatedAt = System.currentTimeMillis(),
+                    updatedBy = userId
+                )
+
+                localPerilaku[perilakuId] = pen
+                allOps.add { batch ->
+                    batch.set(firestore.collection("penilaianPerilaku").document(perilakuId), pen, SetOptions.merge())
+                }
+            }
+
+            // Save Upload metadata
+            val uploadId = "upl_${normClassId}_${normPeriodId}_${System.currentTimeMillis()}"
+            val studentListForUpload = scores.distinctBy { it.nis.ifBlank { it.studentId } }.map { score ->
                 mapOf(
                     "nis" to score.nis.ifBlank { score.studentId },
                     "nama" to score.studentName,
@@ -202,60 +244,21 @@ object ScoreRepository {
             }
 
             val uploadMeta = mapOf(
-                "id" to "upl_$comboId",
-                "combinationId" to comboId,
+                "id" to uploadId,
                 "classId" to normClassId,
-                "subjectId" to normSubjectId,
                 "periodId" to normPeriodId,
-                "competenceId" to normCompId,
+                "subjects" to savedSubjectIds,
                 "guruUid" to userId,
-                "teacherUid" to userId,
                 "uploadedAt" to System.currentTimeMillis(),
-                "rowCount" to preparedScores.size,
-                "firstRowNis" to firstNis,
-                "firstRowName" to firstName,
                 "students" to studentListForUpload
             )
 
-            val studentUpdate = mapOf(
-                "nis" to firstNis,
-                "nama" to firstName,
-                "namaLengkap" to firstName,
-                "isDemo" to true
-            )
-            val parentUpdate = mapOf(
-                "childNis" to firstNis,
-                "studentIds" to listOf("siswa_01"),
-                "isDemo" to true
-            )
-
-            val allOperations = mutableListOf<suspend (com.google.firebase.firestore.WriteBatch) -> Unit>()
-
-            scoresToDelete.forEach { oldScore ->
-                allOperations.add { batch ->
-                    batch.delete(firestore.collection("scores").document(oldScore.id))
-                }
-            }
-
-            preparedScores.forEach { newScore ->
-                allOperations.add { batch ->
-                    batch.set(firestore.collection("scores").document(newScore.id), newScore, SetOptions.merge())
-                }
-            }
-
-            allOperations.add { batch ->
-                batch.set(firestore.collection("uploads").document("upl_$comboId"), uploadMeta, SetOptions.merge())
-            }
-
-            if (firstNis.isNotBlank()) {
-                allOperations.add { batch ->
-                    batch.set(firestore.collection("pengguna").document("siswa_01"), studentUpdate, SetOptions.merge())
-                    batch.set(firestore.collection("pengguna").document("ortu_01"), parentUpdate, SetOptions.merge())
-                }
+            allOps.add { batch ->
+                batch.set(firestore.collection("uploads").document(uploadId), uploadMeta, SetOptions.merge())
             }
 
             try {
-                val chunks = allOperations.chunked(400)
+                val chunks = allOps.chunked(400)
                 withTimeoutOrNull(8000L) {
                     for (chunk in chunks) {
                         val batch = firestore.batch()
@@ -265,12 +268,323 @@ object ScoreRepository {
                 }
             } catch (_: Exception) {}
 
-            Result.success(preparedScores.size)
+            Result.success(scores.size)
         } catch (e: Exception) {
             localScores.clear()
             localScores.addAll(backupScores)
             _scoresState.value = localScores.toList()
             Result.failure(e)
+        }
+    }
+
+    suspend fun saveScoresBatch(
+        userRole: String,
+        userId: String,
+        assignedTeacherId: String,
+        scores: List<Score>
+    ): Result<Int> {
+        val sample = scores.firstOrNull() ?: return Result.success(0)
+        return saveScoresBatchMultiSubject(
+            userRole = userRole,
+            userId = userId,
+            classId = sample.classId,
+            periodId = sample.periodId,
+            competenceId = sample.competenceId,
+            scores = scores
+        )
+    }
+
+    suspend fun publishScores(classId: String, periodId: String, homeroomTeacherId: String): Result<Boolean> {
+        val normClassId = normalizeClassId(classId)
+        val normPeriodId = periodId.ifBlank { "periode_ganjil" }
+        val pubKey = "${normClassId}_${normPeriodId}"
+
+        return try {
+            val pubDoc = Publikasi(
+                id = pubKey,
+                classId = normClassId,
+                periodId = normPeriodId,
+                status = "dibagikan",
+                oleh = homeroomTeacherId,
+                waktu = System.currentTimeMillis()
+            )
+            localPublikasi[pubKey] = pubDoc
+
+            val matchingScores = localScores.filter { it.classId == normClassId && it.periodId == normPeriodId }
+            val updatedScores = matchingScores.map { it.copy(dibagikan = true) }
+            updatedScores.forEach { updated ->
+                localScores.removeAll { it.id == updated.id }
+                localScores.add(updated)
+            }
+            _scoresState.value = localScores.toList()
+
+            val matchingPerilaku = localPerilaku.filter { it.value.classId == normClassId && it.value.periodId == normPeriodId }
+            matchingPerilaku.forEach { (k, v) ->
+                localPerilaku[k] = v.copy(dibagikan = true)
+            }
+
+            val allOps = mutableListOf<suspend (com.google.firebase.firestore.WriteBatch) -> Unit>()
+            allOps.add { batch ->
+                batch.set(firestore.collection("publikasi").document(pubKey), pubDoc, SetOptions.merge())
+            }
+
+            updatedScores.forEach { score ->
+                allOps.add { batch ->
+                    batch.update(firestore.collection("scores").document(score.id), "dibagikan", true)
+                }
+            }
+
+            matchingPerilaku.forEach { (pId, _) ->
+                allOps.add { batch ->
+                    batch.update(firestore.collection("penilaianPerilaku").document(pId), "dibagikan", true)
+                }
+            }
+
+            try {
+                val chunks = allOps.chunked(400)
+                withTimeoutOrNull(8000L) {
+                    for (chunk in chunks) {
+                        val batch = firestore.batch()
+                        chunk.forEach { op -> op(batch) }
+                        batch.commit().await()
+                    }
+                }
+            } catch (_: Exception) {}
+
+            Result.success(true)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun unpublishScores(classId: String, periodId: String, homeroomTeacherId: String): Result<Boolean> {
+        val normClassId = normalizeClassId(classId)
+        val normPeriodId = periodId.ifBlank { "periode_ganjil" }
+        val pubKey = "${normClassId}_${normPeriodId}"
+
+        return try {
+            val pubDoc = Publikasi(
+                id = pubKey,
+                classId = normClassId,
+                periodId = normPeriodId,
+                status = "draf",
+                oleh = homeroomTeacherId,
+                waktu = System.currentTimeMillis()
+            )
+            localPublikasi[pubKey] = pubDoc
+
+            val matchingScores = localScores.filter { it.classId == normClassId && it.periodId == normPeriodId }
+            val updatedScores = matchingScores.map { it.copy(dibagikan = false) }
+            updatedScores.forEach { updated ->
+                localScores.removeAll { it.id == updated.id }
+                localScores.add(updated)
+            }
+            _scoresState.value = localScores.toList()
+
+            val matchingPerilaku = localPerilaku.filter { it.value.classId == normClassId && it.value.periodId == normPeriodId }
+            matchingPerilaku.forEach { (k, v) ->
+                localPerilaku[k] = v.copy(dibagikan = false)
+            }
+
+            val allOps = mutableListOf<suspend (com.google.firebase.firestore.WriteBatch) -> Unit>()
+            allOps.add { batch ->
+                batch.set(firestore.collection("publikasi").document(pubKey), pubDoc, SetOptions.merge())
+            }
+
+            updatedScores.forEach { score ->
+                allOps.add { batch ->
+                    batch.update(firestore.collection("scores").document(score.id), "dibagikan", false)
+                }
+            }
+
+            matchingPerilaku.forEach { (pId, _) ->
+                allOps.add { batch ->
+                    batch.update(firestore.collection("penilaianPerilaku").document(pId), "dibagikan", false)
+                }
+            }
+
+            try {
+                val chunks = allOps.chunked(400)
+                withTimeoutOrNull(8000L) {
+                    for (chunk in chunks) {
+                        val batch = firestore.batch()
+                        chunk.forEach { op -> op(batch) }
+                        batch.commit().await()
+                    }
+                }
+            } catch (_: Exception) {}
+
+            Result.success(true)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun editScoreByHomeroom(
+        classId: String,
+        periodId: String,
+        nis: String,
+        subjectId: String,
+        field: String,
+        oldVal: Double,
+        newVal: Double,
+        teacherId: String,
+        teacherRole: String
+    ): Result<Boolean> {
+        val normClassId = normalizeClassId(classId)
+        val normPeriodId = periodId.ifBlank { "periode_ganjil" }
+        val normSubjectId = normalizeSubjectId(subjectId)
+
+        return try {
+            val logId = "rw_${System.currentTimeMillis()}_${(100..999).random()}"
+            val riwayat = RiwayatNilai(
+                id = logId,
+                classId = normClassId,
+                periodId = normPeriodId,
+                nis = nis,
+                subjectId = normSubjectId,
+                field = field,
+                nilaiLama = oldVal,
+                nilaiBaru = newVal,
+                olehUid = teacherId,
+                olehPeran = teacherRole,
+                timestamp = System.currentTimeMillis()
+            )
+            localRiwayat.add(riwayat)
+
+            if (field == "sikap" || field == "karakter") {
+                val pId = "${normClassId}_${normPeriodId}_${nis}"
+                val existing = localPerilaku[pId] ?: PenikmatPerilakuDefault(normClassId, normPeriodId, nis)
+                val updatedPerilaku = if (field == "sikap") {
+                    existing.copy(sikap = newVal, updatedAt = System.currentTimeMillis(), updatedBy = teacherId)
+                } else {
+                    existing.copy(karakter = newVal, updatedAt = System.currentTimeMillis(), updatedBy = teacherId)
+                }
+                localPerilaku[pId] = updatedPerilaku
+
+                try {
+                    val batch = firestore.batch()
+                    batch.set(firestore.collection("penilaianPerilaku").document(pId), updatedPerilaku, SetOptions.merge())
+                    batch.set(firestore.collection("riwayatNilai").document(logId), riwayat)
+                    batch.commit().await()
+                } catch (_: Exception) {}
+            } else {
+                val matchingScore = localScores.firstOrNull {
+                    it.classId == normClassId && it.periodId == normPeriodId && it.nis == nis && it.subjectId == normSubjectId
+                }
+
+                if (matchingScore != null) {
+                    var newTugas = matchingScore.tugas
+                    var newUts = matchingScore.uts
+                    var newUas = matchingScore.uas
+
+                    when (field) {
+                        "tugas" -> newTugas = newVal
+                        "uts" -> newUts = newVal
+                        "uas" -> newUas = newVal
+                    }
+
+                    val calcAkhir = Math.round(((newTugas * 0.3) + (newUts * 0.3) + (newUas * 0.4)) * 10.0) / 10.0
+                    val calcGrade = when {
+                        calcAkhir >= 85.0 -> "A"
+                        calcAkhir >= 75.0 -> "B"
+                        calcAkhir >= 65.0 -> "C"
+                        else -> "D"
+                    }
+
+                    val updatedScore = matchingScore.copy(
+                        tugas = newTugas,
+                        uts = newUts,
+                        uas = newUas,
+                        nilaiAkhir = calcAkhir,
+                        scoreValue = calcAkhir,
+                        grade = calcGrade,
+                        updatedAt = System.currentTimeMillis(),
+                        updatedBy = teacherId
+                    )
+
+                    localScores.removeAll { it.id == updatedScore.id }
+                    localScores.add(updatedScore)
+                    _scoresState.value = localScores.toList()
+
+                    try {
+                        val batch = firestore.batch()
+                        batch.set(firestore.collection("scores").document(updatedScore.id), updatedScore, SetOptions.merge())
+                        batch.set(firestore.collection("riwayatNilai").document(logId), riwayat)
+                        batch.commit().await()
+                    } catch (_: Exception) {}
+                }
+            }
+
+            Result.success(true)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    private fun PenikmatPerilakuDefault(classId: String, periodId: String, nis: String): PenilaianPerilaku {
+        return PenilaianPerilaku(
+            id = "${classId}_${periodId}_${nis}",
+            classId = classId,
+            periodId = periodId,
+            nis = nis
+        )
+    }
+
+    fun getSharedScoresForStudent(nis: String): List<Score> {
+        val clean = nis.trim().lowercase()
+        return localScores.filter {
+            it.dibagikan && (it.nis.trim().lowercase() == clean || it.studentId.trim().lowercase() == clean)
+        }
+    }
+
+    suspend fun fetchSharedScoresForStudentFromFirestore(nis: String): List<Score> {
+        val clean = nis.trim().lowercase()
+        return try {
+            val snapshot = withTimeoutOrNull(2500L) {
+                firestore.collection("scores")
+                    .whereEqualTo("dibagikan", true)
+                    .whereEqualTo("nis", nis)
+                    .get()
+                    .await()
+            }
+            val list = snapshot?.toObjects(Score::class.java) ?: emptyList()
+            if (list.isNotEmpty()) {
+                list.forEach { item ->
+                    localScores.removeAll { it.id == item.id }
+                    localScores.add(item)
+                }
+                _scoresState.value = localScores.toList()
+                list
+            } else {
+                getSharedScoresForStudent(nis)
+            }
+        } catch (_: Exception) {
+            getSharedScoresForStudent(nis)
+        }
+    }
+
+    suspend fun getPenilaianPerilakuForStudent(classId: String, periodId: String, nis: String): PenilaianPerilaku? {
+        val normClassId = normalizeClassId(classId)
+        val normPeriodId = periodId.ifBlank { "periode_ganjil" }
+        val pId = "${normClassId}_${normPeriodId}_${nis}"
+
+        val local = localPerilaku[pId]
+        if (local != null) return local
+
+        return try {
+            val snapshot = withTimeoutOrNull(2000L) {
+                firestore.collection("penilaianPerilaku").document(pId).get().await()
+            }
+            if (snapshot != null && snapshot.exists()) {
+                val pen = snapshot.toObject(PenilaianPerilaku::class.java)
+                if (pen != null) {
+                    localPerilaku[pId] = pen
+                    pen
+                } else null
+            } else null
+        } catch (_: Exception) {
+            null
         }
     }
 

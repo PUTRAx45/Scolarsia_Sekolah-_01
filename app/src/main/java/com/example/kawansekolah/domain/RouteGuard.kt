@@ -7,7 +7,11 @@ object RouteGuard {
     val adminRoutes = setOf(
         "admin_beranda", "admin_pengguna", "admin_akademik",
         "admin_penugasan_guru", "admin_profil", "admin_detail_akun",
-        "admin_daftar_akun", "admin_impor_csv"
+        "admin_daftar_akun", "admin_impor_csv", "admin_kelola_akun",
+        "admin_ubah_peran", "admin_relasi_anak", "admin_jenjang_kelas",
+        "admin_tambah_kelas", "admin_detail_kelas", "admin_mata_pelajaran",
+        "admin_tambah_mapel", "admin_sub_materi", "admin_tambah_sub_materi",
+        "admin_tambah_penugasan", "admin_konfigurasi_bobot"
     )
 
     val sharedAccountRoutes = setOf(

@@ -108,8 +108,49 @@ data class Score(
     val uas: Double = 0.0,
     val nilaiAkhir: Double = 0.0,
     val grade: String = "",
+    val dibagikan: Boolean = false,
+    val sikap: Double = 0.0,
+    val karakter: Double = 0.0,
+    val updatedAt: Long = System.currentTimeMillis(),
+    val updatedBy: String = "",
     val rowIndex: Int = 0,
     val comment: String = "",
+    val timestamp: Long = System.currentTimeMillis()
+)
+
+data class PenilaianPerilaku(
+    val id: String = "",
+    val classId: String = "",
+    val periodId: String = "",
+    val nis: String = "",
+    val studentName: String = "",
+    val sikap: Double = 0.0,
+    val karakter: Double = 0.0,
+    val dibagikan: Boolean = false,
+    val updatedAt: Long = System.currentTimeMillis(),
+    val updatedBy: String = ""
+)
+
+data class Publikasi(
+    val id: String = "",
+    val classId: String = "",
+    val periodId: String = "",
+    val status: String = "draf",
+    val oleh: String = "",
+    val waktu: Long = System.currentTimeMillis()
+)
+
+data class RiwayatNilai(
+    val id: String = "",
+    val classId: String = "",
+    val periodId: String = "",
+    val nis: String = "",
+    val subjectId: String = "",
+    val field: String = "",
+    val nilaiLama: Double = 0.0,
+    val nilaiBaru: Double = 0.0,
+    val olehUid: String = "",
+    val olehPeran: String = "",
     val timestamp: Long = System.currentTimeMillis()
 )
 

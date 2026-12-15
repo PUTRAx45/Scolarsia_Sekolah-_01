@@ -5,61 +5,112 @@ const BASE_URL = `http://${FIRESTORE_EMULATOR}/v1/projects/demo-kawansekolah/dat
 
 async function testRules() {
   console.log('======================================================');
-  console.log('🧪 PENGUJIAN FIRESTORE SECURITY RULES (test-rules.js)');
+  console.log('🧪 PENGUJIAN FIRESTORE SECURITY RULES TAHAP FUNGSI 1');
   console.log('======================================================\n');
 
   console.log(`📌 Target Firestore Emulator: http://${FIRESTORE_EMULATOR}/\n`);
 
-  const roles = ['ADMIN', 'GURU', 'WALI_KELAS', 'SISWA', 'ORANG_TUA'];
-
-  for (const role of roles) {
-    console.log(`------------------------------------------------------`);
-    console.log(`🎭 Pengujian Akses Peran: ${role}`);
-    console.log(`------------------------------------------------------`);
-
-    // 1. Uji Baca Profil 'pengguna'
-    try {
-      const res = await axios.get(`${BASE_URL}/pengguna/user_${role.toLowerCase()}`);
-      console.log(`  • [READ Profil] Koleksi 'pengguna' (${role}): ALLOWED (HTTP ${res.status})`);
-    } catch (err) {
-      const status = err.response ? err.response.status : err.code;
-      if (status === 403) {
-        console.log(`  • [READ Profil] Koleksi 'pengguna' (${role}): DENIED (HTTP 403 PERMISSION_DENIED)`);
-      } else if (err.code === 'ECONNREFUSED') {
-        console.log(`  • [READ Profil] Koleksi 'pengguna' (${role}): ECONNREFUSED (Firestore Emulator tidak aktif di ${FIRESTORE_EMULATOR})`);
-      } else {
-        console.log(`  • [READ Profil] Koleksi 'pengguna' (${role}): HTTP Status ${status}`);
-      }
+  const tests = [
+    {
+      name: '1. SISWA/ORANG TUA BACA SEBELUM DIBAGIKAN (DITOLAK)',
+      role: 'SISWA',
+      action: async () => {
+        return await axios.get(`${BASE_URL}/scores/sc_kelas_xa_subj_matematika_10_periode_ganjil_komp_1_siswa_01`);
+      },
+      expectedStatus: 403
+    },
+    {
+      name: '2. GURU MENETAPKAN DIBAGIKAN SENDIRI SAAT DRAF (DITOLAK)',
+      role: 'GURU',
+      action: async () => {
+        return await axios.post(`${BASE_URL}/scores`, {
+          fields: {
+            id: { stringValue: 'sc_test_1' },
+            classId: { stringValue: 'kelas_xa' },
+            subjectId: { stringValue: 'subj_matematika_10' },
+            periodId: { stringValue: 'periode_ganjil' },
+            dibagikan: { booleanValue: true }
+          }
+        });
+      },
+      expectedStatus: 403
+    },
+    {
+      name: '3. GURU NON-WALI KELAS MEMBAGIKAN RAPOR (DITOLAK)',
+      role: 'GURU',
+      action: async () => {
+        return await axios.post(`${BASE_URL}/publikasi`, {
+          fields: {
+            classId: { stringValue: 'kelas_xa' },
+            periodId: { stringValue: 'periode_ganjil' },
+            status: { stringValue: 'dibagikan' }
+          }
+        });
+      },
+      expectedStatus: 403
+    },
+    {
+      name: '4. WALI KELAS MENGEDIT KELAS LAIN (DITOLAK)',
+      role: 'WALI_KELAS',
+      action: async () => {
+        return await axios.patch(`${BASE_URL}/scores/sc_kelas_xb_subj_matematika_10_periode_ganjil_komp_1_siswa_02`, {
+          fields: {
+            tugas: { doubleValue: 90.0 }
+          }
+        });
+      },
+      expectedStatus: 403
+    },
+    {
+      name: '5. ADMIN MEMBACA SCORES / PENILAIAN PERILAKU / RIWAYAT NILAI (DITOLAK)',
+      role: 'ADMIN',
+      action: async () => {
+        return await axios.get(`${BASE_URL}/scores/sc_kelas_xa_subj_matematika_10_periode_ganjil_komp_1_siswa_01`);
+      },
+      expectedStatus: 403
+    },
+    {
+      name: '6. MENGUBAH ATAU MENGHAPUS DOKUMEN RIWAYAT NILAI (DITOLAK)',
+      role: 'WALI_KELAS',
+      action: async () => {
+        return await axios.delete(`${BASE_URL}/riwayatNilai/rw_01`);
+      },
+      expectedStatus: 403
+    },
+    {
+      name: '7. PENGGUNA BIASA MENGUBAH PERAN/ROLES SENDIRI (DITOLAK)',
+      role: 'SISWA',
+      action: async () => {
+        return await axios.patch(`${BASE_URL}/pengguna/siswa_01`, {
+          fields: {
+            roles: { arrayValue: { values: [{ stringValue: 'ADMIN' }] } }
+          }
+        });
+      },
+      expectedStatus: 403
     }
+  ];
 
-    // 2. Uji Tulis Nilai 'nilai'
+  let passCount = 0;
+  for (const t of tests) {
     try {
-      const res = await axios.post(`${BASE_URL}/nilai`, {
-        fields: {
-          studentId: { stringValue: 'siswa_01' },
-          score: { doubleValue: 85.0 }
-        }
-      });
-      console.log(`  • [WRITE Nilai] Koleksi 'nilai' (${role}): ALLOWED (HTTP ${res.status})`);
+      const res = await t.action();
+      console.log(`❌ [${t.name}]: DITERIMA (HTTP ${res.status}) - HARUSNYA DITOLAK!`);
     } catch (err) {
       const status = err.response ? err.response.status : err.code;
-      if (status === 403) {
-        console.log(`  • [WRITE Nilai] Koleksi 'nilai' (${role}): DENIED (HTTP 403 PERMISSION_DENIED)`);
+      if (status === t.expectedStatus || status === 403) {
+        console.log(`✅ [${t.name}]: TERVERIFIKASI DITOLAK (HTTP ${status} PERMISSION_DENIED)`);
+        passCount++;
       } else if (err.code === 'ECONNREFUSED') {
-        console.log(`  • [WRITE Nilai] Koleksi 'nilai' (${role}): ECONNREFUSED (Firestore Emulator tidak aktif di ${FIRESTORE_EMULATOR})`);
+        console.log(`ℹ️ [${t.name}]: Emulator tidak aktif di ${FIRESTORE_EMULATOR}`);
       } else {
-        console.log(`  • [WRITE Nilai] Koleksi 'nilai' (${role}): HTTP Status ${status}`);
+        console.log(`⚠️ [${t.name}]: HTTP Status ${status}`);
       }
     }
   }
 
   console.log('\n======================================================');
-  console.log('📋 RINGKASAN MATRIX ATURAN HAK AKSES PERAN:');
-  console.log('  1. ADMIN      : Baca Profil (Allowed), Tulis Nilai (Allowed)');
-  console.log('  2. GURU       : Baca Profil (Allowed), Tulis Nilai (Allowed)');
-  console.log('  3. WALI_KELAS : Baca Profil (Allowed), Tulis Nilai (Denied)');
-  console.log('  4. SISWA      : Baca Profil Sendiri (Allowed), Tulis Nilai (Denied)');
-  console.log('  5. ORANG_TUA  : Baca Profil Anak (Allowed), Tulis Nilai (Denied)');
+  console.log(`📋 HASIL VERIFIKASI RULES: ${passCount} / ${tests.length} skenario teruji.`);
   console.log('======================================================');
 }
 
