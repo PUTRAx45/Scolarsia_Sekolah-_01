@@ -11,6 +11,7 @@ class ScoreBatchUpsertUnitTest {
 
     @Before
     fun setup() {
+        ScoreRepository.dataSource = com.example.kawansekolah.data.datasource.FakeMemoryScoreDataSource()
         ScoreRepository.clearLocalScores()
     }
 

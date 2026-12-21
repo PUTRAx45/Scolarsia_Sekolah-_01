@@ -7,67 +7,94 @@ service cloud.firestore {
     }
 
     function getUserData() {
-      return get(/databases/$(database)/documents/pengguna/$(request.auth.uid)).data;
-    }
-
-    function getUserRoles() {
-      return request.auth.token.roles != null ? request.auth.token.roles : getUserData().roles;
+      let pPath = /databases/$(database)/documents/pengguna/$(request.auth.uid);
+      return exists(pPath) ? get(pPath).data : null;
     }
 
     function isAdmin() {
-      return isSignedIn() && ('ADMIN' in getUserRoles() || 'admin' in getUserRoles());
+      let uData = getUserData();
+      return isSignedIn() && uData != null && (
+        ('roles' in request.auth.token && ('ADMIN' in request.auth.token.roles || 'admin' in request.auth.token.roles)) ||
+        ('roles' in uData && ('ADMIN' in uData.roles || 'admin' in uData.roles)) ||
+        ('role' in uData && (uData.role == 'ADMIN' || uData.role == 'admin'))
+      );
     }
 
     function isTeacher() {
-      return isSignedIn() && ('GURU' in getUserRoles() || 'guru' in getUserRoles() || 'TEACHER' in getUserRoles());
+      let uData = getUserData();
+      return isSignedIn() && uData != null && (
+        ('roles' in request.auth.token && ('GURU' in request.auth.token.roles || 'guru' in request.auth.token.roles || 'TEACHER' in request.auth.token.roles || 'teacher' in request.auth.token.roles)) ||
+        ('roles' in uData && ('GURU' in uData.roles || 'guru' in uData.roles || 'TEACHER' in uData.roles || 'teacher' in uData.roles)) ||
+        ('role' in uData && (uData.role == 'GURU' || uData.role == 'guru' || uData.role == 'TEACHER' || uData.role == 'teacher'))
+      );
     }
 
     function isHomeroomTeacher() {
-      return isSignedIn() && ('WALI_KELAS' in getUserRoles() || 'wali_kelas' in getUserRoles());
+      let uData = getUserData();
+      return isSignedIn() && uData != null && (
+        ('roles' in request.auth.token && ('WALI_KELAS' in request.auth.token.roles || 'wali_kelas' in request.auth.token.roles)) ||
+        ('roles' in uData && ('WALI_KELAS' in uData.roles || 'wali_kelas' in uData.roles)) ||
+        ('role' in uData && (uData.role == 'WALI_KELAS' || uData.role == 'wali_kelas'))
+      );
     }
 
     function isStudent() {
-      return isSignedIn() && ('SISWA' in getUserRoles() || 'siswa' in getUserRoles());
+      let uData = getUserData();
+      return isSignedIn() && uData != null && (
+        ('roles' in request.auth.token && ('SISWA' in request.auth.token.roles || 'siswa' in request.auth.token.roles)) ||
+        ('roles' in uData && ('SISWA' in uData.roles || 'siswa' in uData.roles)) ||
+        ('role' in uData && (uData.role == 'SISWA' || uData.role == 'siswa'))
+      );
     }
 
     function isParent() {
-      return isSignedIn() && ('ORANG_TUA' in getUserRoles() || 'orang_tua' in getUserRoles());
+      let uData = getUserData();
+      return isSignedIn() && uData != null && (
+        ('roles' in request.auth.token && ('ORANG_TUA' in request.auth.token.roles || 'orang_tua' in request.auth.token.roles)) ||
+        ('roles' in uData && ('ORANG_TUA' in uData.roles || 'orang_tua' in uData.roles)) ||
+        ('role' in uData && (uData.role == 'ORANG_TUA' || uData.role == 'orang_tua'))
+      );
     }
 
     function isAssignedSubjectTeacher(classId, subjectId) {
-      return isTeacher() &&
-        (classId in getUserData().classesTaught || getUserData().className == classId || getUserData().teacherId == request.auth.uid) &&
-        (getUserData().assignedSubjects != null && subjectId in getUserData().assignedSubjects);
+      let uData = getUserData();
+      return isTeacher() && uData != null &&
+        ('classesTaught' in uData) && (classId in uData.classesTaught || (('className' in uData) && uData.className == classId)) &&
+        ('assignedSubjects' in uData) && uData.assignedSubjects != null && (
+          subjectId in uData.assignedSubjects ||
+          (subjectId in ['subj_fisika', 'subj_kimia', 'subj_biologi'] && ('subj_ipa_10' in uData.assignedSubjects || 'IPA' in uData.assignedSubjects)) ||
+          (subjectId in ['subj_sosiologi', 'subj_ekonomi', 'subj_sejarah', 'subj_geografi'] && ('subj_ips_10' in uData.assignedSubjects || 'IPS' in uData.assignedSubjects))
+        );
     }
 
     function isClassHomeroom(classId) {
-      return isHomeroomTeacher() && (
-        classId in getUserData().classesTaught ||
-        getUserData().className == classId ||
-        getUserData().waliKelasFor == classId ||
-        getUserData().uid == get(/databases/$(database)/documents/kelas/$(classId)).data.waliKelasUid
+      let uData = getUserData();
+      let kPath = /databases/$(database)/documents/kelas/$(classId);
+      return isHomeroomTeacher() && uData != null && (
+        ('waliKelasFor' in uData && uData.waliKelasFor == classId) ||
+        (exists(kPath) && 'waliKelasUid' in get(kPath).data && get(kPath).data.waliKelasUid == request.auth.uid)
       );
     }
 
     function isPublicationShared(classId, periodId) {
       let pubPath = /databases/$(database)/documents/publikasi/$(classId)_$(periodId);
-      return exists(pubPath) && get(pubPath).data.status == 'dibagikan';
+      return exists(pubPath) ? (get(pubPath).data.status == 'dibagikan') : false;
     }
 
     function isStudentOwnData(nis) {
       let uData = getUserData();
-      return isStudent() && (
-        nis == uData.nis ||
-        nis == request.auth.token.nis
+      return isStudent() && uData != null && (
+        ('nis' in uData && nis == uData.nis) ||
+        ('nis' in request.auth.token && nis == request.auth.token.nis)
       );
     }
 
     function isParentChildData(nis) {
       let uData = getUserData();
-      return isParent() && (
-        nis == uData.childNis ||
-        nis == request.auth.token.childNis ||
-        (uData.studentIds != null && nis in uData.studentIds)
+      return isParent() && uData != null && (
+        ('childNis' in uData && nis == uData.childNis) ||
+        ('childNis' in request.auth.token && nis == request.auth.token.childNis) ||
+        ('studentIds' in uData && uData.studentIds != null && nis in uData.studentIds)
       );
     }
 
@@ -84,7 +111,7 @@ service cloud.firestore {
       );
       allow update: if isSignedIn() && (
         isAdmin() ||
-        (request.auth.uid == userUid && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['roles', 'role', 'nis', 'childNis', 'classesTaught', 'assignedSubjects']))
+        (request.auth.uid == userUid && (resource != null ? !request.resource.data.diff(resource.data).affectedKeys().hasAny(['roles', 'role', 'nis', 'childNis', 'classesTaught', 'assignedSubjects']) : false))
       );
       allow delete: if isAdmin();
     }
@@ -92,7 +119,7 @@ service cloud.firestore {
     match /users/{userId} {
       allow read: if isSignedIn() && (request.auth.uid == userId || isTeacher() || isHomeroomTeacher() || isAdmin());
       allow create: if isSignedIn() && !request.resource.data.keys().hasAny(['roles', 'role', 'nis', 'childNis', 'classesTaught', 'assignedSubjects']);
-      allow update: if isSignedIn() && (isAdmin() || (request.auth.uid == userId && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['roles', 'role', 'nis', 'childNis', 'classesTaught', 'assignedSubjects'])));
+      allow update: if isSignedIn() && (isAdmin() || (request.auth.uid == userId && (resource != null ? !request.resource.data.diff(resource.data).affectedKeys().hasAny(['roles', 'role', 'nis', 'childNis', 'classesTaught', 'assignedSubjects']) : false)));
       allow delete: if isAdmin();
     }
 
@@ -107,34 +134,30 @@ service cloud.firestore {
     match /relasiOrangTua/{id} { allow read: if isSignedIn(); allow write: if isAdmin(); }
 
     match /scores/{scoreId} {
-      allow read: if isSignedIn() && (
+      allow read: if isSignedIn() && !isAdmin() && (
         isAssignedSubjectTeacher(resource.data.classId, resource.data.subjectId) ||
         isClassHomeroom(resource.data.classId) ||
         (resource.data.dibagikan == true && (isStudentOwnData(resource.data.nis) || isParentChildData(resource.data.nis)))
       );
-      allow create: if isSignedIn() && isAssignedSubjectTeacher(request.resource.data.classId, request.resource.data.subjectId) &&
-        request.resource.data.dibagikan == isPublicationShared(request.resource.data.classId, request.resource.data.periodId);
-      allow update: if isSignedIn() && (
+      allow create, update: if isSignedIn() && (
         (isAssignedSubjectTeacher(request.resource.data.classId, request.resource.data.subjectId) &&
          request.resource.data.dibagikan == isPublicationShared(request.resource.data.classId, request.resource.data.periodId)) ||
-        (isClassHomeroom(request.resource.data.classId) &&
-         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['tugas', 'uts', 'uas', 'nilaiAkhir', 'grade', 'sikap', 'karakter', 'dibagikan', 'updatedAt', 'updatedBy']))
+        (resource != null ? (isClassHomeroom(request.resource.data.classId) &&
+         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['tugas', 'uts', 'uas', 'nilaiAkhir', 'grade', 'sikap', 'karakter', 'dibagikan', 'updatedAt', 'updatedBy'])) : false)
       );
       allow delete: if isSignedIn() && isAssignedSubjectTeacher(resource.data.classId, resource.data.subjectId);
     }
 
     match /penilaianPerilaku/{id} {
-      allow read: if isSignedIn() && (
+      allow read: if isSignedIn() && !isAdmin() && (
         isClassHomeroom(resource.data.classId) ||
         isTeacher() ||
         (resource.data.dibagikan == true && (isStudentOwnData(resource.data.nis) || isParentChildData(resource.data.nis)))
       );
-      allow create: if isSignedIn() && isTeacher() &&
-        request.resource.data.dibagikan == isPublicationShared(request.resource.data.classId, request.resource.data.periodId);
-      allow update: if isSignedIn() && (
+      allow create, update: if isSignedIn() && (
         (isTeacher() && request.resource.data.dibagikan == isPublicationShared(request.resource.data.classId, request.resource.data.periodId)) ||
-        (isClassHomeroom(request.resource.data.classId) &&
-         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['sikap', 'karakter', 'dibagikan', 'updatedAt', 'updatedBy']))
+        (resource != null ? (isClassHomeroom(request.resource.data.classId) &&
+         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['sikap', 'karakter', 'dibagikan', 'updatedAt', 'updatedBy'])) : false)
       );
       allow delete: if isSignedIn() && isTeacher();
     }
@@ -163,7 +186,7 @@ service cloud.firestore {
         isClassHomeroom(resource.data.classId) ||
         (resource.data.dibagikan == true && (isStudentOwnData(resource.data.nis) || isParentChildData(resource.data.nis)))
       );
-      allow write: if isSignedIn() && isTeacher();
+      allow write: if false;
     }
 
     match /grades/{gradeId} {
@@ -172,7 +195,8 @@ service cloud.firestore {
         isClassHomeroom(resource.data.classId) ||
         (resource.data.dibagikan == true && (isStudentOwnData(resource.data.nis) || isParentChildData(resource.data.nis)))
       );
-      allow write: if isSignedIn() && isTeacher();
+      allow create, update: if isSignedIn() && isAssignedSubjectTeacher(request.resource.data.classId, request.resource.data.subjectId);
+      allow delete: if isSignedIn() && isAssignedSubjectTeacher(resource.data.classId, resource.data.subjectId);
     }
 
     match /uploads/{uploadId} {

@@ -6,6 +6,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.WifiOff
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -227,6 +228,9 @@ fun MainApp(
         }
     }
 
+    var pendingUpdateInfo by remember { mutableStateOf<com.example.kawansekolah.utils.AppUpdateInfo?>(null) }
+    var showUpdateDialog by remember { mutableStateOf(false) }
+
     LaunchedEffect(Unit) {
         launch {
             delay(1200L)
@@ -234,6 +238,16 @@ fun MainApp(
         }
 
         runHostInitialization(false)
+    }
+
+    LaunchedEffect(splashTimedOut, isOnline) {
+        if (splashTimedOut && isOnline) {
+            val update = com.example.kawansekolah.utils.GitHubUpdater.checkForUpdate(context)
+            if (update != null) {
+                pendingUpdateInfo = update
+                showUpdateDialog = true
+            }
+        }
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
@@ -460,4 +474,87 @@ fun MainApp(
             }
         }
     }
+
+    if (showUpdateDialog && pendingUpdateInfo != null) {
+        AppUpdateDialog(
+            updateInfo = pendingUpdateInfo!!,
+            onConfirmUpdate = {
+                val updateToDownload = pendingUpdateInfo!!
+                showUpdateDialog = false
+                com.example.kawansekolah.utils.GitHubUpdater.startDownloadAndInstall(context, updateToDownload)
+            },
+            onDismiss = {
+                showUpdateDialog = false
+            }
+        )
+    }
+}
+
+@Composable
+fun AppUpdateDialog(
+    updateInfo: com.example.kawansekolah.utils.AppUpdateInfo,
+    onConfirmUpdate: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        icon = {
+            Icon(
+                imageVector = Icons.Default.SystemUpdate,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(32.dp)
+            )
+        },
+        title = {
+            Text(
+                text = "Pembaruan Tersedia 🚀",
+                fontWeight = FontWeight.Bold,
+                fontSize = 18.sp
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = "Versi Baru: v${updateInfo.versionName}",
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 14.sp,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                Text(
+                    text = "Catatan Rilis:",
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 12.sp
+                )
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    shape = RoundedCornerShape(8.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = updateInfo.releaseNotes.ifBlank { "Peningkatan performa dan perbaikan bug." },
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(10.dp)
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = onConfirmUpdate,
+                shape = RoundedCornerShape(10.dp)
+            ) {
+                Text("Perbarui", fontWeight = FontWeight.Bold)
+            }
+        },
+        dismissButton = {
+            OutlinedButton(
+                onClick = onDismiss,
+                shape = RoundedCornerShape(10.dp)
+            ) {
+                Text("Nanti")
+            }
+        }
+    )
 }

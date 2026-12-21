@@ -19,6 +19,7 @@ class ScoreAlurNilaiUnitTest {
 
     @Before
     fun setUp() {
+        ScoreRepository.dataSource = com.example.kawansekolah.data.datasource.FakeMemoryScoreDataSource()
         ScoreRepository.clearLocalScores()
     }
 
@@ -33,7 +34,9 @@ class ScoreAlurNilaiUnitTest {
 
         val summary = ScoreValidator.processCsvSummary(
             csvContent = csvText,
-            assignedSubjects = assignedSubjects
+            assignedSubjects = assignedSubjects,
+            classId = "kelas_xa",
+            periodId = "periode_ganjil"
         )
 
         assertEquals(3, summary.totalRows)
@@ -62,7 +65,9 @@ class ScoreAlurNilaiUnitTest {
 
         val summary = ScoreValidator.processCsvSummary(
             csvContent = csvText,
-            assignedSubjects = assignedSubjects
+            assignedSubjects = assignedSubjects,
+            classId = "kelas_xa",
+            periodId = "periode_ganjil"
         )
 
         assertEquals(2, summary.totalRows)
@@ -82,7 +87,9 @@ class ScoreAlurNilaiUnitTest {
 
         val summary = ScoreValidator.processCsvSummary(
             csvContent = csvText,
-            assignedSubjects = assignedSubjects
+            assignedSubjects = assignedSubjects,
+            classId = "kelas_xa",
+            periodId = "periode_ganjil"
         )
 
         val stat = summary.parsedSubjects.find { it.subjectId == "subj_matematika_10" }
@@ -107,7 +114,9 @@ class ScoreAlurNilaiUnitTest {
         val summary = ScoreValidator.processCsvSummary(
             csvContent = csvText,
             assignedSubjects = assignedSubjects,
-            previousAverages = previousAverages
+            previousAverages = previousAverages,
+            classId = "kelas_xa",
+            periodId = "periode_ganjil"
         )
 
         val stat = summary.parsedSubjects.find { it.subjectId == "subj_matematika_10" }
@@ -127,7 +136,9 @@ class ScoreAlurNilaiUnitTest {
 
         val summary = ScoreValidator.processCsvSummary(
             csvContent = csvText,
-            assignedSubjects = assignedSubjects
+            assignedSubjects = assignedSubjects,
+            classId = "kelas_xa",
+            periodId = "periode_ganjil"
         )
 
         assertTrue(summary.warnings.any { it.contains("berbeda antar baris") })

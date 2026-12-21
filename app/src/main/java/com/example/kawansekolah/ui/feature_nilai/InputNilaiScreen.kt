@@ -32,6 +32,8 @@ import com.example.kawansekolah.domain.AccessPolicy
 import com.example.kawansekolah.domain.ScoreValidator
 import kotlinx.coroutines.launch
 
+enum class HomeroomCheckState { CHECKING, HAS_HOMEROOM, NO_HOMEROOM }
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun InputNilaiScreen(
@@ -43,8 +45,27 @@ fun InputNilaiScreen(
     val coroutineScope = rememberCoroutineScope()
 
     val kelasList = remember { ScoreRepository.getKelasList() }
-    val subjectsList = remember { ScoreRepository.getSubjectsList() }
     val periodeList = remember { ScoreRepository.getPeriodeList() }
+
+    val MASTER_SUBJECTS_LIST = remember {
+        listOf(
+            SubjectEntity("subj_matematika_10", "guru_01", "Matematika", "SMA", 10),
+            SubjectEntity("subj_bindo_10", "guru_01", "Bahasa Indonesia", "SMA", 10),
+            SubjectEntity("subj_fisika", "guru_01", "Fisika", "SMA", 10),
+            SubjectEntity("subj_kimia", "guru_01", "Kimia", "SMA", 10),
+            SubjectEntity("subj_biologi", "guru_01", "Biologi", "SMA", 10),
+            SubjectEntity("subj_sosiologi", "guru_01", "Sosiologi", "SMA", 10),
+            SubjectEntity("subj_ekonomi", "guru_01", "Ekonomi", "SMA", 10),
+            SubjectEntity("subj_sejarah", "guru_01", "Sejarah", "SMA", 10),
+            SubjectEntity("subj_geografi", "guru_01", "Geografi", "SMA", 10),
+            SubjectEntity("subj_agama", "guru_01", "Pendidikan Agama", "SMA", 10),
+            SubjectEntity("subj_pancasila", "guru_01", "Pendidikan Pancasila", "SMA", 10),
+            SubjectEntity("subj_binggris", "guru_01", "Bahasa Inggris", "SMA", 10),
+            SubjectEntity("subj_pjok", "guru_01", "PJOK", "SMA", 10),
+            SubjectEntity("subj_informatika", "guru_01", "Informatika", "SMA", 10),
+            SubjectEntity("subj_seni_budaya", "guru_01", "Seni Budaya", "SMA", 10)
+        )
+    }
 
     val defaultClass = Kelas("kelas_xa", "Kelas X-A", "wali_01", "SMA", 10)
     val defaultSubject = SubjectEntity("subj_matematika_10", "guru_01", "Matematika", "SMA", 10)
@@ -52,8 +73,38 @@ fun InputNilaiScreen(
     val defaultKompetensi = Kompetensi("komp_1", "subj_matematika_10", "3.1", "Aritmatika & Aljabar")
 
     var selectedClass by remember { mutableStateOf(kelasList.firstOrNull() ?: defaultClass) }
-    var selectedSubject by remember { mutableStateOf(subjectsList.firstOrNull() ?: defaultSubject) }
+    var subjectsList by remember { mutableStateOf<List<SubjectEntity>>(emptyList()) }
+    var selectedSubject by remember { mutableStateOf(defaultSubject) }
     var selectedPeriode by remember { mutableStateOf(periodeList.firstOrNull() ?: defaultPeriode) }
+
+    LaunchedEffect(userId, selectedClass.id) {
+        if (userId.isNotBlank()) {
+            val assignedIds = ScoreRepository.getAssignedSubjectIdsForTeacherAndClass(userId, selectedClass.id)
+            val teacherPenugasan = ScoreRepository.getPenugasanForTeacher(userId)
+
+            val effectiveSubjectIds = if (assignedIds.isNotEmpty()) {
+                assignedIds
+            } else if (teacherPenugasan != null && teacherPenugasan.subjectId.isNotBlank()) {
+                listOf(teacherPenugasan.subjectId)
+            } else {
+                emptyList()
+            }
+
+            if (effectiveSubjectIds.isEmpty()) {
+                subjectsList = emptyList()
+            } else {
+                val assignedEntities = effectiveSubjectIds.map { id -> SubjectEntity(id = id, name = id) }
+                val filtered = MASTER_SUBJECTS_LIST.filter { subj ->
+                    ScoreValidator.isSubjectAssignedToTeacher(subj.name, assignedEntities)
+                }
+                subjectsList = filtered
+            }
+
+            if (selectedSubject !in subjectsList && subjectsList.isNotEmpty()) {
+                selectedSubject = subjectsList.first()
+            }
+        }
+    }
 
     val kompetensiList = remember(selectedSubject.id) { ScoreRepository.getKompetensiList(selectedSubject.id) }
     var selectedKompetensi by remember { mutableStateOf(kompetensiList.firstOrNull() ?: defaultKompetensi) }
@@ -85,8 +136,16 @@ fun InputNilaiScreen(
         userRole == "WALI_KELAS" || userRole == "wali_kelas" || selectedClass.homeroomTeacherId == userId || userId == "wali_01"
     }
 
-    val isClassHasHomeroom = remember(selectedClass) {
-        selectedClass.homeroomTeacherId.isNotBlank()
+    var homeroomState by remember { mutableStateOf(HomeroomCheckState.CHECKING) }
+
+    LaunchedEffect(selectedClass.id) {
+        homeroomState = HomeroomCheckState.CHECKING
+        if (selectedClass.id.isNotBlank()) {
+            val hasWali = ScoreRepository.isHomeroomAssignedForClass(selectedClass.id)
+            homeroomState = if (hasWali) HomeroomCheckState.HAS_HOMEROOM else HomeroomCheckState.NO_HOMEROOM
+        } else {
+            homeroomState = HomeroomCheckState.NO_HOMEROOM
+        }
     }
 
     var isPublicationShared by remember { mutableStateOf(false) }
@@ -352,7 +411,7 @@ fun InputNilaiScreen(
                                 color = if (isPublicationShared) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                             )
 
-                            if (!isClassHasHomeroom) {
+                            if (homeroomState == HomeroomCheckState.NO_HOMEROOM) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Icon(Icons.Default.Lock, contentDescription = null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(16.dp))
                                     Spacer(modifier = Modifier.width(6.dp))
@@ -371,7 +430,7 @@ fun InputNilaiScreen(
                             ) {
                                 Button(
                                     onClick = { showShareConfirmDialog = true },
-                                    enabled = isClassHasHomeroom && !isPublicationShared,
+                                    enabled = (homeroomState == HomeroomCheckState.HAS_HOMEROOM) && !isPublicationShared,
                                     modifier = Modifier.weight(1f),
                                     shape = RoundedCornerShape(12.dp)
                                 ) {
@@ -382,7 +441,7 @@ fun InputNilaiScreen(
 
                                 OutlinedButton(
                                     onClick = { showUnshareConfirmDialog = true },
-                                    enabled = isClassHasHomeroom && isPublicationShared,
+                                    enabled = (homeroomState == HomeroomCheckState.HAS_HOMEROOM) && isPublicationShared,
                                     modifier = Modifier.weight(1f),
                                     shape = RoundedCornerShape(12.dp)
                                 ) {
